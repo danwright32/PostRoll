@@ -12,7 +12,7 @@ and both sides assert against it (#104, #186).
 
 from __future__ import annotations
 
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 #: Section headers, exactly as they appear in the file.
 ALT_TEXT = "ALT TEXT:"
@@ -121,6 +121,23 @@ def is_real_handle(raw: str) -> bool:
     return is_handle_shaped(raw) and bare_username(raw).lower() not in HANDLE_SENTINELS
 
 
+def photo_tag_is_account(raw: str) -> bool:
+    """Whether one tag on one photo names an account (#1668).
+
+    A photo tag holds names as readily as accounts, so it is an account only
+    when it says so, with a leading @ or a profile link. A bare word is a name
+    however much it looks like a handle: a performer with no account is tagged
+    by name, and reading that name as a handle tags whoever owns the username.
+
+    Mirrors `TypedCredit.read(_:typedInto: .photoTag)` in Swift answering
+    `.mention`, and `tests/fixtures/photo_tag_reading.json` holds the two
+    together.
+    """
+    typed = raw.strip()
+    claims_an_account = typed.startswith("@") or "instagram.com/" in typed
+    return claims_an_account and is_real_handle(typed)
+
+
 def week_tag_list(days: Iterable[tuple[dict[str, Any] | None,
                                        dict[str, list[str]] | None,
                                        list[Any] | None]]) -> list[str]:
@@ -157,7 +174,7 @@ def week_tags(days: Iterable[tuple[dict[str, Any] | None,
     in_photos: list[str] = []
     day_level: list[str] = []
 
-    def add(raw: str, into: list[str]) -> None:
+    def add(raw: str, into: list[str], is_account: Callable[[str], bool]) -> None:
         # Only an account reaches the TAG LIST (#917). A name typed in either
         # field is credited by name elsewhere (`CaptionCreditInputs` routes it
         # through `TypedCredit`), so excluding it here loses nothing, while
@@ -165,7 +182,7 @@ def week_tags(days: Iterable[tuple[dict[str, Any] | None,
         # `MAX_TAGS_PER_POST` accounts and the pasted list is silently truncated
         # past that, so a value that is not an account displaces one that is
         # (L117).
-        if not is_real_handle(raw):
+        if not is_account(raw):
             return
         name = bare_username(raw)
         if not name:
@@ -185,10 +202,10 @@ def week_tags(days: Iterable[tuple[dict[str, Any] | None,
         # Photo order, so the list is stable rather than dict order.
         for photo in photos or []:
             for tag in (photo_tags or {}).get(str(photo)) or []:
-                add(str(tag), in_photos)
+                add(str(tag), in_photos, photo_tag_is_account)
     for caption, _photo_tags, _photos in days:
         for handle in (caption or {}).get("tag_handles") or []:
-            add(str(handle), day_level)
+            add(str(handle), day_level, is_real_handle)
 
     ordered = in_photos + day_level
     return ordered[:limit], ordered[limit:]

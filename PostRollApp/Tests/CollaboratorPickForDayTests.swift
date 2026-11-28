@@ -37,10 +37,10 @@ final class CollaboratorPickForDayTests: XCTestCase {
         let photos = ["a.jpg", "b.jpg", "c.jpg", "d.jpg"].map(photo)
         wed.photoPaths = photos
         wed.photoTags = [
-            photos[0].absoluteString: ["first1", "first2"],
-            photos[1].absoluteString: ["other1", "other2"],
-            photos[2].absoluteString: ["other3"],
-            photos[3].absoluteString: ["other4"],
+            photos[0].absoluteString: ["@first1", "@first2"],
+            photos[1].absoluteString: ["@other1", "@other2"],
+            photos[2].absoluteString: ["@other3"],
+            photos[3].absoluteString: ["@other4"],
         ]
         event.days = [DayName.wednesday.rawValue: wed]
         var result = WeekGenerationResult()

@@ -141,31 +141,27 @@ final class PhotoTagSuggestionListTests: XCTestCase {
 
         XCTAssertFalse(groups.named.isEmpty)
         for offer in groups.named {
-            guard case .name = TypedCredit.read(offer.token) else {
+            guard case .name = TypedCredit.read(offer.token, typedInto: .photoTag) else {
                 return XCTFail("\(offer.token) is offered as a credit by name, and the caption "
                                + "reads it as something else")
             }
         }
         for offer in groups.accounts {
-            guard case .mention = TypedCredit.read(offer.token) else {
+            guard case .mention = TypedCredit.read(offer.token, typedInto: .photoTag) else {
                 return XCTFail("\(offer.token) is offered as an account, and the caption does "
                                + "not mention it as one")
             }
         }
     }
 
-    func testAOneWordNameTheCaptionWouldMentionIsNotPromisedACreditByName() {
-        // A tag is stored as plain text, and one bare word is read as a handle
-        // typed without its @. So a performer with no account and a one word
-        // name is mentioned as an account when picked, and the group that
-        // promises a credit by name must not hold them.
+    func testAPerformerWithNoAccountAndAOneWordNameIsCreditedByName() {
         let list = PhotoTagSuggestionList.build(
             eventHandles: "", performers: [performer("Examplaholics")], appearingIn: [])
 
         let groups = PhotoTagSuggestionList.grouped(list)
 
-        XCTAssertEqual(groups.named.map(\.token), [])
-        XCTAssertEqual(groups.accounts.map(\.token), ["Examplaholics"])
+        XCTAssertEqual(groups.named.map(\.token), ["Examplaholics"])
+        XCTAssertEqual(groups.accounts.map(\.token), [])
     }
 
     func testAPerformerWithNeitherNameNorHandleIsNotOffered() {

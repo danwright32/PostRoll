@@ -1,0 +1,8 @@
+{
+  "name": "pythons-photo-tag-reading-needs-the-claim",
+  "file": "postroll/caption_blocks.py",
+  "find": "    return claims_an_account and is_real_handle(typed)",
+  "replace": "    return is_real_handle(typed)",
+  "test": "tests/test_photo_tag_reading.py::test_every_shared_case",
+  "breaks": "the Python half reads a one word name on a photo as an account while Swift reads it as a name, so the two tag lists disagree and the name of a performer with no account is listed as a username to tag (#1668)"
+}

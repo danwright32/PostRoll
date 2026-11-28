@@ -28,7 +28,7 @@
     {
       "_what": "under the cap: everything survives, photo tags still lead",
       "days": [
-        {"tag_handles": ["dciny"], "photos": ["a.jpg"], "photo_tags": {"a.jpg": ["asinger"]}}
+        {"tag_handles": ["dciny"], "photos": ["a.jpg"], "photo_tags": {"a.jpg": ["@asinger"]}}
       ],
       "kept": ["asinger", "dciny"],
       "dropped": []
@@ -37,7 +37,7 @@
       "_what": "a handle tagged on a photo outranks one only tagged on the day",
       "days": [
         {"tag_handles": ["venue", "org"], "photos": ["a.jpg", "b.jpg"],
-         "photo_tags": {"b.jpg": ["performer"]}}
+         "photo_tags": {"b.jpg": ["@performer"]}}
       ],
       "kept": ["performer", "venue", "org"],
       "dropped": []
@@ -46,7 +46,7 @@
       "_what": "photo order decides the order within the photo group",
       "days": [
         {"tag_handles": [], "photos": ["a.jpg", "b.jpg"],
-         "photo_tags": {"b.jpg": ["second"], "a.jpg": ["first"]}}
+         "photo_tags": {"b.jpg": ["@second"], "a.jpg": ["@first"]}}
       ],
       "kept": ["first", "second"],
       "dropped": []
@@ -88,7 +88,7 @@
       "days": [
         {"tag_handles": ["d01", "d02", "d03", "d04", "d05", "d06", "d07", "d08", "d09", "d10",
                          "d11", "d12", "d13", "d14", "d15", "d16", "d17", "d18", "d19", "d20"],
-         "photos": ["a.jpg"], "photo_tags": {"a.jpg": ["inthephoto"]}}
+         "photos": ["a.jpg"], "photo_tags": {"a.jpg": ["@inthephoto"]}}
       ],
       "kept": ["inthephoto",
                "d01", "d02", "d03", "d04", "d05", "d06", "d07", "d08", "d09", "d10",
@@ -117,9 +117,18 @@
       "_what": "a name typed on a photo is not an account either",
       "days": [
         {"tag_handles": [], "photos": ["a.jpg"],
-         "photo_tags": {"a.jpg": ["DPR Dance", "asinger"]}}
+         "photo_tags": {"a.jpg": ["DPR Dance", "@asinger"]}}
       ],
       "kept": ["asinger"],
+      "dropped": []
+    },
+    {
+      "_what": "one bare word on a photo is a name, and the same word in the day handles is an account (#1668)",
+      "days": [
+        {"tag_handles": ["dciny"], "photos": ["a.jpg"],
+         "photo_tags": {"a.jpg": ["Examplaholics", "@asinger"]}}
+      ],
+      "kept": ["asinger", "dciny"],
       "dropped": []
     },
     {

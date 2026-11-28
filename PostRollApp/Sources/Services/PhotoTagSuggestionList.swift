@@ -112,14 +112,11 @@ enum PhotoTagSuggestionList {
     }
 
     /// Split by `TypedCredit`, the reading the caption makes of a stored tag,
-    /// so the second group holds exactly what will be credited by name. A tag
-    /// is stored as plain text and one bare word reads as a handle typed
-    /// without its @, so a one word name stays in the first group whether or
-    /// not the performer has an account.
+    /// so the second group holds exactly what will be credited by name.
     static func grouped(_ suggestions: [PhotoTagSuggestion]) -> Groups {
         var groups = Groups()
         for suggestion in suggestions {
-            if case .name = TypedCredit.read(suggestion.token) {
+            if case .name = TypedCredit.read(suggestion.token, typedInto: .photoTag) {
                 groups.named.append(suggestion)
             } else {
                 groups.accounts.append(suggestion)

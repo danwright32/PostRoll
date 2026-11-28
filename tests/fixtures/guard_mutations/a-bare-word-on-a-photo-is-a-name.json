@@ -1,0 +1,8 @@
+{
+  "name": "a-bare-word-on-a-photo-is-a-name",
+  "file": "PostRollApp/Sources/Services/CaptionCreditInputs.swift",
+  "find": "            case .photoTag:   return typed.hasPrefix(\"@\") || typed.contains(\"instagram.com/\")",
+  "replace": "            case .photoTag:   return true",
+  "test": "PostRollTests/PhotoTagReadingTests/testEverySharedCase",
+  "breaks": "a performer with no account and a one word name, tagged on a photo by name, is handed to the caption as an account to mention and to the tag list as an account to tag, and the mention goes to whoever owns that username (#1668)"
+}

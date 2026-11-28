@@ -22,8 +22,9 @@ import Foundation
 /// Instagram" and is not a credit at all: routing one to names would put the
 /// word "unknown" in a caption (L118).
 ///
-/// One rule for every field somebody types a credit into, because they were
-/// three rules and each had a different hole. #899 fixed the performer rows and
+/// One rule for every field somebody types a credit into, with the field
+/// saying only how an account is spelled there, because they were three rules
+/// and each had a different hole. #899 fixed the performer rows and
 /// the event handles field. The day's own handle list still split on commas and
 /// passed every piece through, so `DPR Dance` typed there became `@DPR Dance`
 /// in the prompt, which is exactly what #899 was filed for. The per photo tags
@@ -39,11 +40,33 @@ enum TypedCredit: Equatable {
     /// A sentinel, or nothing at all.
     case nothing
 
-    static func read(_ raw: String) -> TypedCredit {
+    /// Where the value was typed, because the two kinds of field spell an
+    /// account differently.
+    enum Field {
+        /// One tag on one photo. It holds names as readily as accounts, so a
+        /// value is an account only when it says so, with a leading @ or a
+        /// profile link. A bare word is a name however much it looks like a
+        /// handle: a performer with no account is tagged by name, and reading
+        /// that name as a handle mentions whoever owns the username.
+        case photoTag
+        /// A comma separated list of handles, like the day's own. Written the
+        /// way the event's is, as bare names, so a bare word is a handle.
+        case handleList
+
+        fileprivate func takesAsAccount(_ typed: String) -> Bool {
+            switch self {
+            case .handleList: return true
+            case .photoTag:   return typed.hasPrefix("@") || typed.contains("instagram.com/")
+            }
+        }
+    }
+
+    static func read(_ raw: String, typedInto field: Field) -> TypedCredit {
         let typed = raw.trimmingCharacters(in: .whitespaces)
         guard !typed.isEmpty else { return .nothing }
         if PythonBridge.isRealHandle(typed) {
-            return .mention(typed.hasPrefix("@") ? typed : "@\(typed)")
+            let username = CaptionBlocks.bareUsername(typed)
+            return field.takesAsAccount(typed) ? .mention("@\(username)") : .name(username)
         }
         // Shaped like a handle but refused above: that is the sentinel case,
         // and it is the one thing here that is not a credit.
@@ -134,7 +157,7 @@ enum CaptionCreditInputs {
         var photoTagNames: [String] = []
         for tags in day.photoTags.values {
             for raw in tags {
-                switch TypedCredit.read(raw) {
+                switch TypedCredit.read(raw, typedInto: .photoTag) {
                 case .mention(let handle): photoTagHandles.append(handle)
                 case .name(let words):     photoTagNames.append(words)
                 case .nothing:             continue
@@ -152,7 +175,7 @@ enum CaptionCreditInputs {
         var dayHandles: [String] = []
         var dayNames: [String] = []
         for raw in day.tagHandles {
-            switch TypedCredit.read(raw) {
+            switch TypedCredit.read(raw, typedInto: .handleList) {
             case .mention(let handle): dayHandles.append(handle)
             case .name(let words):     dayNames.append(words)
             case .nothing:             continue
