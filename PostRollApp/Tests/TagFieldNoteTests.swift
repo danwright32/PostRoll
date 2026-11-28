@@ -78,7 +78,7 @@ final class TagFieldNoteTests: XCTestCase {
         for raw in ["dciny", "@asinger", "DPR Dance", "unknown", "n/a",
                     "instagram.com/someone", "a b c"] {
             let mentioned: Bool
-            if case .mention = TypedCredit.read(raw) { mentioned = true } else { mentioned = false }
+            if case .mention = TypedCredit.read(raw, typedInto: .handleList) { mentioned = true } else { mentioned = false }
             let quiet = TagFieldNote.line(for: raw) == nil
 
             XCTAssertEqual(mentioned, quiet,

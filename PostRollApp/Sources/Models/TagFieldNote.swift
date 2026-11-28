@@ -37,7 +37,7 @@ enum TagFieldNote {
             // quote the field.
             let typed = piece.trimmingCharacters(in: .whitespaces)
             guard !typed.isEmpty else { continue }
-            switch TypedCredit.read(typed) {
+            switch TypedCredit.read(typed, typedInto: .handleList) {
             case .mention: continue
             case .name:    names.append(typed)
             case .nothing: ignored.append(typed)
