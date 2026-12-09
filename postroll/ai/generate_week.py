@@ -268,10 +268,11 @@ def generate_week(manifest: dict[str, Any], output_path: Path,
             # For Thursday's scroll reel: the reel itself can have 50-200+ photos
             # (the visual asset is generated locally by ffmpeg), but Claude only
             # needs a representative sample to write the caption. Wednesday's
-            # collage photos are already a curated sample of the event (4 or 10
-            # depending on the posting preset), so reuse them as Claude's
-            # context: same event, same shoot, no extra selection step, never
-            # blows past Claude's request size limit.
+            # photos are already a curated sample of the event, so reuse them
+            # as Claude's context: same event, same shoot, no extra selection
+            # step. A Custom Wednesday can hold up to 20, and twenty at the
+            # downscaled size still fit Claude's request size limit. Sending
+            # only the photos each day posts is #1707.
             # What the POST holds, taken before any sampling below replaces
             # `photos` with a handful of them. Passed to the caption prompt so
             # it is asked about the reel it is actually writing for (#1067).

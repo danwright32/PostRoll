@@ -1662,9 +1662,9 @@ actor PythonBridge {
             manifest["custom_counts"] = counts
         }
 
-        // Wednesday's collage photos (always 10 or fewer) are reused as
-        // Thursday's caption context — small, curated, never blows past the
-        // Claude request size limit. Always include them in the manifest so
+        // Wednesday's photos are reused as Thursday's caption context. A Custom
+        // Wednesday can hold up to 20, which at the downscaled size still fits
+        // Claude's request size limit. Always include them in the manifest so
         // they're available even when the user retries just Thursday and
         // Wednesday is otherwise filtered out of `daysDict`.
         if let wednesday = event.days[DayName.wednesday.rawValue],

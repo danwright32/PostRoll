@@ -792,6 +792,24 @@ final class ExportManager {
             eventName: appState.events.first(where: { $0.id == eventID })?.name ?? "")
     }
 
+    /// The cells a day's collage is drawn with: the dragged layout when it
+    /// still describes the day, else the layout Python rendered, else nil.
+    ///
+    /// Both sources are reconciled against the day's current photos: a layout
+    /// made for a different photo set would render cells from missing files,
+    /// which CollageRenderer skips silently, leaving holes in the export.
+    static func collageCells(for day: DayName, in event: Event,
+                             previewAt baseURL: URL) -> [CollageCell]? {
+        let pd = event.days[day.rawValue]
+        // A layout has one cell per collaged photo, so a day posting more than
+        // its collage holds is judged against the collaged photos alone.
+        let photos = event.effectivePostingPreset.collagePhotos(pd?.photoPaths ?? [], on: day)
+        if let override = CollageCell.usable(pd?.collageCellOverride, forPhotos: photos) { return override }
+        let decoded = LayoutSidecar.read(forPreview: baseURL).cells
+        guard !decoded.isEmpty else { return nil }
+        return CollageCell.usable(decoded, forPhotos: photos)
+    }
+
     /// Render a day's collage from the live SwiftUI overlay so crop offsets and
     /// cell-frame edits match what the user saw. Works for any collage-carousel
     /// day (Wednesday always; Sunday/Monday under the balanced preset). Returns
@@ -805,20 +823,8 @@ final class ExportManager {
         guard FileManager.default.fileExists(atPath: baseURL.path) else { return .nothingToBake }
 
         let pd = event.days[day.rawValue]
-        // Both sources are reconciled against the day's current photos: a layout
-        // made for a different photo set would render cells from missing files,
-        // which CollageRenderer skips silently, leaving holes in the export.
-        // The photos the collage is made from: a layout has one cell per
-        // collaged photo, so against every assigned photo a day posting more
-        // than its collage holds never matched and the drag was dropped.
-        let photos = event.effectivePostingPreset.collagePhotos(pd?.photoPaths ?? [], on: day)
-        let cells: [CollageCell]? = {
-            if let override = CollageCell.usable(pd?.collageCellOverride, forPhotos: photos) { return override }
-            let decoded = LayoutSidecar.read(forPreview: baseURL).cells
-            guard !decoded.isEmpty else { return nil }
-            return CollageCell.usable(decoded, forPhotos: photos)
-        }()
-        guard let cells else { return .couldNotApplyEdits(.layoutDoesNotMatchThePhotos) }
+        guard let cells = Self.collageCells(for: day, in: event, previewAt: baseURL)
+        else { return .couldNotApplyEdits(.layoutDoesNotMatchThePhotos) }
 
         let dayDir = exportFolder.appendingPathComponent(day.folderName)
         try? FileManager.default.createDirectory(at: dayDir, withIntermediateDirectories: true)

@@ -222,6 +222,37 @@ final class CustomPostingLayoutTests: XCTestCase {
     }
 
     @MainActor
+    func testTheExportDrawsTheLayoutDraggedForTheCollagedPhotos() {
+        // The editor saves one cell per collaged photo, so a thirteen photo
+        // Wednesday has ten cells, and judged against all thirteen the export
+        // would drop the drag and draw a different collage.
+        var ev = event([.wednesday: 13], layout: .custom(sixSixThirteen))
+        var wednesday = ev.days[DayName.wednesday.rawValue]!
+        let dragged = photos(13, DayName.wednesday.rawValue).prefix(10).enumerated().map {
+            CollageCell(photoPath: $1.path, x: 0, y: $0 * 180, w: 1080, h: 170)
+        }
+        wednesday.collageCellOverride = dragged
+        ev.days[DayName.wednesday.rawValue] = wednesday
+
+        let noRenderedLayout = URL(fileURLWithPath: "/shoot/no-preview-here.png")
+        let cells = ExportManager.collageCells(for: .wednesday, in: ev, previewAt: noRenderedLayout)
+        XCTAssertEqual(cells?.map(\.photoPath), dragged.map(\.photoPath))
+    }
+
+    func testTheExportRecordNamesACustomLayoutWithItsCounts() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("custom-manifest-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        XCTAssertEqual(ExportManifest.build(folder: folder, preset: .custom(sixSixThirteen),
+                                            event: "E").preset, "Custom (6·6·13)")
+        XCTAssertEqual(ExportManifest.build(folder: folder, preset: .classic,
+                                            event: "E").preset, "classic",
+                       "a named layout is recorded as it was before Custom existed")
+    }
+
+    @MainActor
     func testTheCollageFingerprintCoversOnlyTheCollagedPhotos() {
         let ev = event([.wednesday: 13], layout: .custom(sixSixThirteen))
         let parts = CollageLayoutLoader.fingerprint(event: ev, day: .wednesday)
