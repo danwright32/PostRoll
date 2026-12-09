@@ -374,7 +374,7 @@ struct ExportView: View {
 
     /// This event's effective posting layout (its override, or the app wide
     /// default). Read live from AppState so it reflects the latest write.
-    private var effectivePreset: PostingPreset {
+    private var effectivePreset: PostingLayout {
         (appState.events.first(where: { $0.id == event.id }) ?? event).effectivePostingPreset
     }
 

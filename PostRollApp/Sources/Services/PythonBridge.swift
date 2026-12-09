@@ -356,11 +356,10 @@ actor PythonBridge {
     /// render reproduces it. Returns the candidates (empty on failure).
     func renderCollageCandidates(event: Event, day: DayName, count: Int = 6) async throws -> [CollageCandidate] {
         guard let pd = event.days[day.rawValue], !pd.photoPaths.isEmpty else { return [] }
-        // `effectiveCount`, like every other place that asks how many of a
-        // day's photos are actually posted (#1010).
-        let photoCount = event.effectivePostingPreset
-            .effectiveCount(for: day, assigned: pd.photoPaths.count) ?? pd.photoPaths.count
-        let photos = Array(pd.photoPaths.prefix(photoCount)).map { $0.path }
+        // The photos the collage is made from, which above 10 is fewer than
+        // the day posts.
+        let collaged = event.effectivePostingPreset.collagePhotos(pd.photoPaths, on: day)
+        let photos = collaged.map { $0.path }
         guard !photos.isEmpty else { return [] }
 
         let tmp = FileManager.default.temporaryDirectory
@@ -395,7 +394,7 @@ actor PythonBridge {
         }
         // Pass the day's saved per-photo crop offsets so the gallery thumbnails
         // match the final collage (#62). Only when at least one is non-default.
-        let offsets = Array(pd.photoPaths.prefix(photoCount)).map { url -> [Double] in
+        let offsets = collaged.map { url -> [Double] in
             let o = pd.collageCropOffsets[url.absoluteString] ?? CropOffset()
             return [o.x, o.y, o.scale]
         }
@@ -1134,16 +1133,16 @@ actor PythonBridge {
                 // from a different photo set names files that may no longer exist,
                 // and Python opens every cell path (a missing one killed the whole
                 // collage). nil falls back to the automatic masonry layout.
-                // Against the photos the day POSTS, which is the set the
-                // layout has one cell per (#1000). Checked against every
+                // Against the photos the collage is made from, which is the
+                // set the layout has one cell per (#1000). Checked against every
                 // ASSIGNED photo, a hand dragged layout on a day carrying more
                 // photos than its preset posts never matched, `usable` returned
                 // nil, and the override was silently discarded: the editor
                 // showed the arrangement Dan dragged and the export rendered a
                 // different one. A Sunday with seven photos under Balanced is
                 // exactly that state.
-                let posted = event.effectivePostingPreset.postedPhotos(pd.photoPaths, on: dayName)
-                if let cellOverride = CollageCell.usable(pd.collageCellOverride, forPhotos: posted) {
+                let collaged = event.effectivePostingPreset.collagePhotos(pd.photoPaths, on: dayName)
+                if let cellOverride = CollageCell.usable(pd.collageCellOverride, forPhotos: collaged) {
                     entry["cell_layout"] = cellOverride.map { [
                         "photo_path": $0.photoPath,
                         "x": $0.x, "y": $0.y,
@@ -1157,7 +1156,7 @@ actor PythonBridge {
         let pieces: [[String: String]] = (event.ocrResult?.pieces ?? []).map {
             ["title": $0.title, "composer": $0.composer]
         }
-        return [
+        var manifest: [String: Any] = [
             "event":      event.name,
             "org":        event.graphicsOrg,
             "venue":      event.venue,
@@ -1167,8 +1166,12 @@ actor PythonBridge {
             "shoot_type": event.shootType.pythonValue,
             "pieces":     pieces,
             "days":       daysDict,
-            "preset":     event.effectivePostingPreset.rawValue,
+            "preset":     event.effectivePostingPreset.wireName,
         ]
+        if let counts = event.effectivePostingPreset.customCountsWire {
+            manifest["custom_counts"] = counts
+        }
+        return manifest
     }
 
     // MARK: - Caption revision
@@ -1653,8 +1656,11 @@ actor PythonBridge {
             "shoot_type":    event.shootType.pythonValue,
             "program":       programDict,
             "days":          daysDict,
-            "preset":        event.effectivePostingPreset.rawValue,
+            "preset":        event.effectivePostingPreset.wireName,
         ]
+        if let counts = event.effectivePostingPreset.customCountsWire {
+            manifest["custom_counts"] = counts
+        }
 
         // Wednesday's collage photos (always 10 or fewer) are reused as
         // Thursday's caption context — small, curated, never blows past the

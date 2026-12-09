@@ -186,12 +186,11 @@ final class CollageLayoutLoader {
     /// to agree about it and the sheet is no longer the only thing that asks.
     static func fingerprint(event: Event, day: DayName) -> String {
         guard let posting = event.days[day.rawValue] else { return day.rawValue }
-        // The same `effectiveCount` the switch and the exporter ask (#1010),
-        // rather than a fourth spelling of it with its own fallback.
-        let count = event.effectivePostingPreset
-            .effectiveCount(for: day, assigned: posting.photoPaths.count)
-            ?? posting.photoPaths.count
-        let parts = posting.photoPaths.prefix(count).map { url -> String in
+        // The photos the collage is made from, the same set the render and
+        // the layout gallery use, rather than another spelling of it.
+        let collaged = event.effectivePostingPreset
+            .collagePhotos(posting.photoPaths, on: day)
+        let parts = collaged.map { url -> String in
             let offset = posting.collageCropOffsets[url.absoluteString] ?? CropOffset()
             return "\(url.path)|\(offset.x),\(offset.y),\(offset.scale)"
         }

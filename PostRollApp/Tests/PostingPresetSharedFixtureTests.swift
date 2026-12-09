@@ -13,14 +13,19 @@ final class PostingPresetSharedFixtureTests: XCTestCase {
     private struct Fixture: Decodable {
         struct Case: Decodable {
             let preset: String
+            let custom_counts: [String: Int]?
             let day: String
             let format: String?
             let count: Int?
+            /// Present on Custom cases: how many photos the collage takes,
+            /// which above 10 is fewer than the day posts.
+            let collage: Int?
         }
         /// One row of the effective count table (#1010): how many of a day's
         /// assigned photos this preset actually posts.
         struct EffectiveCount: Decodable {
             let preset: String
+            let custom_counts: [String: Int]?
             let day: String
             let assigned: Int
             let effective: Int?
@@ -28,15 +33,25 @@ final class PostingPresetSharedFixtureTests: XCTestCase {
         /// One row of the post type table (#1010).
         struct PostType: Decodable {
             let preset: String
+            let custom_counts: [String: Int]?
             let day: String
             let assigned: Int
             let post_type: String
+        }
+        /// How many of a day's assigned photos its collage uses.
+        struct CollageEffective: Decodable {
+            let preset: String
+            let custom_counts: [String: Int]?
+            let day: String
+            let assigned: Int
+            let collage_effective: Int?
         }
         let default_preset: String
         let cases: [Case]
         let unknown_preset_falls_back_to_default: [Case]
         let effective_counts: [EffectiveCount]
         let post_types: [PostType]
+        let collage_effective_counts: [CollageEffective]
     }
 
     /// Located from this file, not a bundle resource: the test target has no
@@ -61,8 +76,19 @@ final class PostingPresetSharedFixtureTests: XCTestCase {
         }
     }
 
-    private func preset(named name: String) -> PostingPreset {
-        PostingPreset(rawValue: name) ?? .balanced
+    /// The layout a fixture row names, the way the manifest names it: a
+    /// preset's wire name, or "custom" with the counts beside it.
+    private func preset(named name: String, counts: [String: Int]? = nil) -> PostingLayout {
+        if name == PostingLayout.customWireName {
+            guard let counts, let sunday = counts["sunday"], let monday = counts["monday"],
+                  let wednesday = counts["wednesday"] else {
+                XCTFail("a custom fixture row without its three counts")
+                return .balanced
+            }
+            return .custom(CustomPostingCounts(sunday: sunday, monday: monday,
+                                               wednesday: wednesday))
+        }
+        return .preset(PostingPreset(rawValue: name) ?? .balanced)
     }
 
     func testTheFixtureIsReadable() throws {
@@ -90,7 +116,8 @@ final class PostingPresetSharedFixtureTests: XCTestCase {
             guard let d = day(named: row.day) else {
                 XCTFail("fixture names a day Swift does not have: \(row.day)"); continue
             }
-            XCTAssertEqual(preset(named: row.preset).effectiveCount(for: d, assigned: row.assigned),
+            XCTAssertEqual(preset(named: row.preset, counts: row.custom_counts)
+                            .effectiveCount(for: d, assigned: row.assigned),
                            row.effective,
                            "\(row.preset)/\(row.day) with \(row.assigned) assigned")
         }
@@ -101,10 +128,33 @@ final class PostingPresetSharedFixtureTests: XCTestCase {
             guard let d = day(named: row.day) else {
                 XCTFail("fixture names a day Swift does not have: \(row.day)"); continue
             }
-            XCTAssertEqual(preset(named: row.preset).postType(for: d, assigned: row.assigned),
+            XCTAssertEqual(preset(named: row.preset, counts: row.custom_counts)
+                            .postType(for: d, assigned: row.assigned),
                            row.post_type,
                            "\(row.preset)/\(row.day) with \(row.assigned) assigned")
         }
+    }
+
+    func testTheCollageEffectiveTableIsNotEmpty() throws {
+        XCTAssertFalse(try loadFixture().collage_effective_counts.isEmpty,
+                       "an empty table would assert nothing")
+    }
+
+    func testEveryCollageEffectiveCountMatchesTheSwiftMirror() throws {
+        for row in try loadFixture().collage_effective_counts {
+            guard let d = day(named: row.day) else {
+                XCTFail("fixture names a day Swift does not have: \(row.day)"); continue
+            }
+            XCTAssertEqual(preset(named: row.preset, counts: row.custom_counts)
+                            .collageEffectiveCount(for: d, assigned: row.assigned),
+                           row.collage_effective,
+                           "\(row.preset)/\(row.day) with \(row.assigned) assigned")
+        }
+    }
+
+    func testTheCustomWireNameMatchesTheFixture() throws {
+        XCTAssertTrue(try loadFixture().cases.contains { $0.preset == PostingLayout.customWireName },
+                      "the fixture has no custom rows under the name Swift sends")
     }
 
     func testTheDefaultPresetMatchesTheFixture() throws {
@@ -117,7 +167,11 @@ final class PostingPresetSharedFixtureTests: XCTestCase {
             guard let day = day(named: c.day) else {
                 return XCTFail("fixture names a day Swift does not have: \(c.day)")
             }
-            let result = preset(named: c.preset).format(for: day)
+            let layout = preset(named: c.preset, counts: c.custom_counts)
+            let result = layout.format(for: day)
+            let expectedCollage = c.collage ?? (c.format == "collage_carousel" ? c.count : nil)
+            XCTAssertEqual(layout.collageCount(for: day), expectedCollage,
+                           "\(c.preset)/\(c.day) collage")
             if let expectedFormat = c.format, let expectedCount = c.count {
                 XCTAssertEqual(result.map { wireName($0.format) }, expectedFormat,
                                "\(c.preset)/\(c.day)")
@@ -132,7 +186,7 @@ final class PostingPresetSharedFixtureTests: XCTestCase {
     func testIsCollageCarouselAgreesWithTheFixture() throws {
         for c in try loadFixture().cases {
             guard let day = day(named: c.day) else { continue }
-            XCTAssertEqual(preset(named: c.preset).isCollageCarousel(day),
+            XCTAssertEqual(preset(named: c.preset, counts: c.custom_counts).isCollageCarousel(day),
                            c.format == "collage_carousel",
                            "\(c.preset)/\(c.day)")
         }

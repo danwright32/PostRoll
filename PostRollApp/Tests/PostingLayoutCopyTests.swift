@@ -40,10 +40,10 @@ final class PostingLayoutCopyTests: XCTestCase {
     // which is the correction #1089's own measurement needed.
 
     func testEveryPresetsSentenceCarriesItsOwnExplanation() {
-        for preset in PostingPreset.allCases {
+        for preset in PostingLayout.examples {
             let sentence = PostingLayoutCopy.thisEvent(preset)
             XCTAssertTrue(sentence.contains(preset.explanation),
-                          "\(preset.rawValue) is described by a sentence that does not "
+                          "\(preset.displayName) is described by a sentence that does not "
                           + "carry its own explanation: \(sentence)")
         }
     }
@@ -65,8 +65,8 @@ final class PostingLayoutCopyTests: XCTestCase {
     /// shape is two presets sharing one sentence. Asserted directly, because a
     /// future rewrite could reintroduce it without reintroducing the same words.
     func testNoTwoPresetsShareASentence() {
-        let sentences = PostingPreset.allCases.map { PostingLayoutCopy.thisEvent($0) }
-        XCTAssertEqual(Set(sentences).count, PostingPreset.allCases.count,
+        let sentences = PostingLayout.examples.map { PostingLayoutCopy.thisEvent($0) }
+        XCTAssertEqual(Set(sentences).count, PostingLayout.examples.count,
                        "two layouts are described by the same sentence: \(sentences)")
     }
 
@@ -74,9 +74,9 @@ final class PostingLayoutCopyTests: XCTestCase {
     /// is what the Settings copy describes. Both are shown, and a reader has to
     /// be able to tell which one they are looking at.
     func testTheSentenceSaysItIsAboutThisEvent() {
-        for preset in PostingPreset.allCases {
+        for preset in PostingLayout.examples {
             XCTAssertTrue(PostingLayoutCopy.thisEvent(preset).hasPrefix("This event:"),
-                          "\(preset.rawValue) does not say whose layout it is describing")
+                          "\(preset.displayName) does not say whose layout it is describing")
         }
     }
 

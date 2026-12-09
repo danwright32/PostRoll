@@ -10,7 +10,7 @@ final class PostingPresetTests: XCTestCase {
             let fmt = PostingPreset.balanced.format(for: day)
             XCTAssertEqual(fmt?.format, .collageCarousel, "\(day) should be a carousel under balanced")
             XCTAssertEqual(fmt?.count, 4, "\(day) should use 4 photos under balanced")
-            XCTAssertTrue(PostingPreset.balanced.isCollageCarousel(day))
+            XCTAssertTrue(PostingLayout.balanced.isCollageCarousel(day))
         }
     }
 
@@ -20,7 +20,7 @@ final class PostingPresetTests: XCTestCase {
         XCTAssertEqual(PostingPreset.classic.format(for: .monday)?.format, .single)
         XCTAssertEqual(PostingPreset.classic.format(for: .wednesday)?.format, .collageCarousel)
         XCTAssertEqual(PostingPreset.classic.format(for: .wednesday)?.count, 10)
-        XCTAssertFalse(PostingPreset.classic.isCollageCarousel(.sunday))
+        XCTAssertFalse(PostingLayout.classic.isCollageCarousel(.sunday))
     }
 
     func testNonGovernedDaysReturnNilInEveryPreset() {
@@ -45,7 +45,7 @@ final class PostingPresetTests: XCTestCase {
         XCTAssertEqual(PostingPreset.opening.format(for: .monday)?.count, 4)
         XCTAssertEqual(PostingPreset.opening.format(for: .wednesday)?.count, 4)
         for day in [DayName.sunday, .monday, .wednesday] {
-            XCTAssertTrue(PostingPreset.opening.isCollageCarousel(day))
+            XCTAssertTrue(PostingLayout.opening.isCollageCarousel(day))
         }
     }
 
@@ -212,11 +212,11 @@ final class PostingPresetTests: XCTestCase {
     func testNoSwitchBetweenAnyTwoLayoutsCanEverNameThursdayOrFriday() {
         let event = eventWith([.sunday: 9, .monday: 9, .wednesday: 9,
                                .tuesday: 9, .thursday: 40, .friday: 9])
-        for old in PostingPreset.allCases {
-            for new in PostingPreset.allCases {
+        for old in PostingLayout.examples {
+            for new in PostingLayout.examples {
                 let days = Set(PostingLayoutSwitch.plan(from: old, to: new, in: event).keys)
                 XCTAssertTrue(days.isSubset(of: [.sunday, .monday, .wednesday]),
-                              "\(old.rawValue) to \(new.rawValue) names \(days), and a "
+                              "\(old.displayName) to \(new.displayName) names \(days), and a "
                               + "switch that can reach Thursday or Friday cannot use the "
                               + "narrow redraw route")
             }
@@ -265,14 +265,14 @@ final class PostingPresetTests: XCTestCase {
     /// writers on one file, which is what #1009's exclusion exists to stop.
     func testNoDayIsInBothKindsOfWork() {
         let event = eventWith([.sunday: 8, .monday: 8, .wednesday: 8])
-        for old in PostingPreset.allCases {
-            for new in PostingPreset.allCases {
+        for old in PostingLayout.examples {
+            for new in PostingLayout.examples {
                 let work = PostingLayoutSwitch.work(
                     PostingLayoutSwitch.plan(from: old, to: new, in: event))
                 let overlap = work.rebuildDays.intersection(
                     Set(work.redrawDays.map(\.rawValue)))
                 XCTAssertTrue(overlap.isEmpty,
-                              "\(old.rawValue) to \(new.rawValue) would run two writers "
+                              "\(old.displayName) to \(new.displayName) would run two writers "
                               + "on \(overlap)")
             }
         }

@@ -28,15 +28,15 @@ final class CollageLayoutSectionTests: XCTestCase {
     }
 
     func testBalancedSundayAndMondayAreCollageDaysToo() {
-        XCTAssertTrue(PostingPreset.balanced.isCollageCarousel(.sunday))
-        XCTAssertTrue(PostingPreset.balanced.isCollageCarousel(.monday))
-        XCTAssertTrue(PostingPreset.balanced.isCollageCarousel(.wednesday))
+        XCTAssertTrue(PostingLayout.balanced.isCollageCarousel(.sunday))
+        XCTAssertTrue(PostingLayout.balanced.isCollageCarousel(.monday))
+        XCTAssertTrue(PostingLayout.balanced.isCollageCarousel(.wednesday))
     }
 
     func testClassicSundayAndMondayAreSinglePhotoDays() {
-        XCTAssertFalse(PostingPreset.classic.isCollageCarousel(.sunday))
-        XCTAssertFalse(PostingPreset.classic.isCollageCarousel(.monday))
-        XCTAssertTrue(PostingPreset.classic.isCollageCarousel(.wednesday))
+        XCTAssertFalse(PostingLayout.classic.isCollageCarousel(.sunday))
+        XCTAssertFalse(PostingLayout.classic.isCollageCarousel(.monday))
+        XCTAssertTrue(PostingLayout.classic.isCollageCarousel(.wednesday))
     }
 
     // MARK: - The reorder hint

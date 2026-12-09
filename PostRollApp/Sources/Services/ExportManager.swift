@@ -808,7 +808,10 @@ final class ExportManager {
         // Both sources are reconciled against the day's current photos: a layout
         // made for a different photo set would render cells from missing files,
         // which CollageRenderer skips silently, leaving holes in the export.
-        let photos = pd?.photoPaths ?? []
+        // The photos the collage is made from: a layout has one cell per
+        // collaged photo, so against every assigned photo a day posting more
+        // than its collage holds never matched and the drag was dropped.
+        let photos = event.effectivePostingPreset.collagePhotos(pd?.photoPaths ?? [], on: day)
         let cells: [CollageCell]? = {
             if let override = CollageCell.usable(pd?.collageCellOverride, forPhotos: photos) { return override }
             let decoded = LayoutSidecar.read(forPreview: baseURL).cells

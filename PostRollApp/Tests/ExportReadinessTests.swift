@@ -138,7 +138,7 @@ final class ExportReadinessTests: XCTestCase {
               date: Date(timeIntervalSince1970: 1_700_000_000), shootType: .fullShow)
     }
 
-    private func day(_ name: DayName, photos: Int, renderedAs: PostingPreset?) -> PostingDay {
+    private func day(_ name: DayName, photos: Int, renderedAs: PostingLayout?) -> PostingDay {
         var posting = PostingDay(day: name)
         posting.photoPaths = (1...max(photos, 1)).prefix(photos)
             .map { URL(fileURLWithPath: "/photos/\(name.rawValue)-\($0).jpg") }

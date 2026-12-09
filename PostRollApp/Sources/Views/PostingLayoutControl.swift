@@ -33,7 +33,7 @@ struct PostingLayoutControl: View {
     @Environment(AppState.self) private var appState
     @Environment(GenerationManager.self) private var genManager
 
-    @State private var pending: PostingPreset? = nil
+    @State private var pending: PostingLayout? = nil
 
     /// Read live from AppState so it reflects the latest write, not the copy
     /// this view was handed.
@@ -41,7 +41,7 @@ struct PostingLayoutControl: View {
         appState.events.first(where: { $0.id == event.id }) ?? event
     }
 
-    private var effectivePreset: PostingPreset {
+    private var effectivePreset: PostingLayout {
         live.effectivePostingPreset(in: defaults)
     }
 
@@ -86,7 +86,7 @@ struct PostingLayoutControl: View {
                     set: { request($0) }
                 )) {
                     ForEach(PostingPreset.allCases) { preset in
-                        Text(preset.displayName).tag(preset)
+                        Text(preset.displayName).tag(PostingLayout.preset(preset))
                     }
                 }
                 .pickerStyle(.segmented)
@@ -155,7 +155,7 @@ struct PostingLayoutControl: View {
     /// Confirm only when there is something to lose. A switch on an event with
     /// no photos rebuilds nothing, so it applies straight away rather than
     /// asking a question with no consequence behind it.
-    private func request(_ newValue: PostingPreset) {
+    private func request(_ newValue: PostingLayout) {
         let ev = live
         guard newValue != ev.effectivePostingPreset(in: defaults) else { return }
         if PostingLayoutSwitch.confirmation(from: ev.effectivePostingPreset(in: defaults),
@@ -167,7 +167,7 @@ struct PostingLayoutControl: View {
     }
 
     /// Set this event's override and touch only the days that actually change.
-    private func apply(_ newValue: PostingPreset) {
+    private func apply(_ newValue: PostingLayout) {
         var ev = live
         let old = ev.effectivePostingPreset(in: defaults)
         guard newValue != old else { return }
