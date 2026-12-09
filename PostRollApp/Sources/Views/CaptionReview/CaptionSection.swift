@@ -10,6 +10,10 @@ import AppKit
 struct CaptionSection: View {
     let day: DayName
     let postingDay: PostingDay?
+    /// The event's layout, which says which of the day's photos it posts and
+    /// which its collage is made from. No default: a guessed layout would
+    /// edit and picture the wrong photos without anything failing.
+    let postingLayout: PostingLayout
     var previewPaths: [String: String]? = nil
     @Binding var caption: DayCaption
     let isExpanded: Bool
@@ -169,6 +173,17 @@ struct CaptionSection: View {
     /// and Monday under the balanced preset). Detected by the "collage" asset
     /// key so the view stays preset-agnostic.
     private var isCollageCarouselDay: Bool { previewPaths?["collage"] != nil }
+
+    /// The photos the day's collage is made from. The cell editor judges a
+    /// dragged layout against these, since it has one cell per collaged photo.
+    var collagePhotoURLs: [URL] {
+        postingLayout.collagePhotos(postingDay?.photoPaths ?? [], on: day)
+    }
+
+    /// The photos the day posts, which the mockup's carousel pictures.
+    var postedPhotoURLs: [URL] {
+        postingLayout.postedPhotos(postingDay?.photoPaths ?? [], on: day)
+    }
 
     /// What this day's alt text is meant to describe (#1069).
     ///
@@ -658,7 +673,7 @@ struct CaptionSection: View {
                                 Spacer(minLength: 0)
                                 InstagramMockup(
                                     photoURL: postingDay?.photoPaths.first,
-                                    photoURLs: (day == .wednesday || isCollageCarouselDay) ? (postingDay?.photoPaths ?? []) : [],
+                                    photoURLs: (day == .wednesday || isCollageCarouselDay) ? postedPhotoURLs : [],
                                     videoURL: day == .thursday ? previewPaths?["reel"].flatMap({ URL(fileURLWithPath: $0) }) : nil,
                                     videoVersion: graphicVersion,
                                     dayLabel: day.displayName,
@@ -776,7 +791,7 @@ struct CaptionSection: View {
                                         isRegenerating: isRegeneratingGraphic,
                                         onRegenerate: onRegenerateGraphic,
                                         onChangePhotos: onChangeCollagePhotos,
-                                        photoURLs: postingDay?.photoPaths ?? []
+                                        photoURLs: collagePhotoURLs
                                     )
                                     .padding(Spacing.md)
 
@@ -973,6 +988,7 @@ struct CaptionSection: View {
                             ReviewMediaStrip(
                                 day: day,
                                 postingDay: pd,
+                                collagePhotoURLs: collagePhotoURLs,
                                 previewPaths: previewPaths,
                                 isRegenerating: isRegeneratingGraphic,
                                 graphicVersion: graphicVersion,

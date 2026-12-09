@@ -305,6 +305,7 @@ struct CaptionReviewView: View {
                         CaptionSection(
                             day: day,
                             postingDay: live.days[day.rawValue],
+                            postingLayout: live.effectivePostingPreset,
                             previewPaths: live.previewMediaPaths[day.rawValue],
                             caption: captionBinding(day),
                             isExpanded: expanded == section,

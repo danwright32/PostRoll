@@ -208,6 +208,20 @@ final class CustomPostingLayoutTests: XCTestCase {
     }
 
     @MainActor
+    func testTheCaptionReviewEditsTheCollagesPhotosAndPicturesThePostedOnes() {
+        var wednesday = PostingDay(day: .wednesday)
+        wednesday.photoPaths = photos(13)
+        let section = CaptionSection(day: .wednesday, postingDay: wednesday,
+                                     postingLayout: .custom(sixSixThirteen),
+                                     caption: .constant(DayCaption()),
+                                     isExpanded: false, onToggle: {},
+                                     onRevise: { _, _ in })
+        XCTAssertEqual(section.collagePhotoURLs, Array(photos(13).prefix(10)),
+                       "a dragged layout has one cell per collaged photo")
+        XCTAssertEqual(section.postedPhotoURLs, photos(13))
+    }
+
+    @MainActor
     func testTheCollageFingerprintCoversOnlyTheCollagedPhotos() {
         let ev = event([.wednesday: 13], layout: .custom(sixSixThirteen))
         let parts = CollageLayoutLoader.fingerprint(event: ev, day: .wednesday)

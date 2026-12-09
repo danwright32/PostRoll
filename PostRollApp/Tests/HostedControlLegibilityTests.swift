@@ -1359,6 +1359,7 @@ extension HostedControlLegibilityTests {
         let view = ScrollView {
             CaptionSection(day: .wednesday,
                            postingDay: day,
+                           postingLayout: .balanced,
                            caption: .constant(caption),
                            isExpanded: true,
                            onToggle: {},

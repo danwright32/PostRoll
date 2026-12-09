@@ -849,6 +849,11 @@
           "module": "postroll/ai/generate_week.py",
           "function": "generate_week",
           "variable": "manifest"
+        },
+        {
+          "module": "postroll/posting_preset.py",
+          "function": "layout_from_manifest",
+          "variable": "manifest"
         }
       ],
       "keys": {
@@ -866,7 +871,10 @@
         "program": "always",
         "shoot_type": "always",
         "venue": "always",
-        "venue_context": "always"
+        "venue_context": "always",
+        "custom_counts": {
+          "conditional": "sent only when the event's posting layout is Custom, holding its Sunday, Monday and Wednesday counts"
+        }
       }
     },
     "week_day": {
@@ -914,6 +922,11 @@
           "module": "postroll/ai/generate_media.py",
           "function": "manifest_folder_name",
           "variable": "manifest"
+        },
+        {
+          "module": "postroll/posting_preset.py",
+          "function": "layout_from_manifest",
+          "variable": "manifest"
         }
       ],
       "keys": {
@@ -926,6 +939,9 @@
         "preset": "always",
         "pieces": {
           "conditional": "Sent when the programme has works on it; drives the reel's audio mood tags."
+        },
+        "custom_counts": {
+          "conditional": "sent only when the event's posting layout is Custom, holding its Sunday, Monday and Wednesday counts"
         }
       }
     },

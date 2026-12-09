@@ -185,9 +185,9 @@ struct CustomPostingCounts: Hashable, Codable, Sendable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.init(sunday: try c.decode(Int.self, forKey: .sunday),
-                  monday: try c.decode(Int.self, forKey: .monday),
-                  wednesday: try c.decode(Int.self, forKey: .wednesday))
+        sunday = Self.held(try c.decode(Int.self, forKey: .sunday))
+        monday = Self.held(try c.decode(Int.self, forKey: .monday))
+        wednesday = Self.held(try c.decode(Int.self, forKey: .wednesday))
     }
 
     private static func held(_ value: Int) -> Int {

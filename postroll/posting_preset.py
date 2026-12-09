@@ -171,8 +171,8 @@ def effective_count(preset: str | None, day: str, assigned: int, *,
                     custom_counts: Mapping | None = None) -> int | None:
     """How many of `day`'s assigned photos this preset actually posts (#1010).
 
-    ``min(assigned, target)``, because ``generate_media`` renders
-    ``photos[:count]``. A preset target above the assigned count changes
+    ``min(assigned, target)``, because the export posts the first ``target``
+    photos. A preset target above the assigned count changes
     nothing: a Sunday with three photos posts three under every preset that
     governs it.
 

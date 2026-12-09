@@ -5,6 +5,9 @@ import AppKit
 struct ReviewMediaStrip: View {
     let day: DayName
     let postingDay: PostingDay
+    /// The photos the day's collage is made from, which the collage editor
+    /// judges a saved layout against.
+    let collagePhotoURLs: [URL]
     var previewPaths: [String: String]? = nil
     var isRegenerating: Bool = false
     var graphicVersion: Int = 0
@@ -180,7 +183,8 @@ struct ReviewMediaStrip: View {
                             onPreview: { onPreview?(url) },
                             isRegenerating: isRegenerating,
                             onRegenerate: onRegenerate,
-                            onChangePhotos: onChangeCollagePhotos
+                            onChangePhotos: onChangeCollagePhotos,
+                            photoURLs: collagePhotoURLs
                         )
                         // No .id() here — image reload is handled internally via
                         // .task(id: url) and .onChange(of: isRegenerating), so the

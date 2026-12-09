@@ -24,7 +24,11 @@ struct CollagePreviewThumbnail: View {
     /// by filename keeps each cell's photoPath equal to the drag-source path, so
     /// a swap matches the existing cell (instead of duplicating the photo) and
     /// per-cell crop keys still resolve.
-    var photoURLs: [URL] = []
+    ///
+    /// Required, with no empty default: a saved layout has one cell per
+    /// collaged photo, so against an empty list every one reads as unusable
+    /// and `discardUnusableOverride` deletes it.
+    let photoURLs: [URL]
 
     /// The surface this is drawn on, which decides its ink (#1414): the dark
     /// preview panel in caption review, the page anywhere else.
