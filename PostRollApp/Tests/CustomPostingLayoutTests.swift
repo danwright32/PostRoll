@@ -144,6 +144,35 @@ final class CustomPostingLayoutTests: XCTestCase {
         }
     }
 
+    func testTheCustomChoiceCopiesANamedLayoutAndKeepsACustomOne() {
+        XCTAssertEqual(PostingLayout.opening.customChoice,
+                       .custom(CustomPostingCounts(sunday: 7, monday: 4, wednesday: 4)))
+        XCTAssertEqual(PostingLayout.custom(sixSixThirteen).customChoice,
+                       .custom(sixSixThirteen))
+    }
+
+    // MARK: - Editing counts: a draft, then one Apply
+
+    func testANewDraftHasNothingToApply() {
+        XCTAssertFalse(CustomCountsDraft(applied: sixSixThirteen).canApply)
+    }
+
+    func testAnEditedDraftCanBeAppliedAndAnEditUndoneCannot() {
+        var draft = CustomCountsDraft(applied: sixSixThirteen)
+        draft.set(.monday, to: 9)
+        XCTAssertTrue(draft.canApply)
+        XCTAssertEqual(draft.counts, sixSixThirteen.setting(.monday, to: 9))
+        draft.set(.monday, to: 6)
+        XCTAssertFalse(draft.canApply, "back where it started, so Apply has nothing to do")
+    }
+
+    func testADraftCountIsHeldToOneToTwenty() {
+        var draft = CustomCountsDraft(applied: sixSixThirteen)
+        draft.set(.wednesday, to: 25)
+        draft.set(.sunday, to: 0)
+        XCTAssertEqual(draft.counts, CustomPostingCounts(sunday: 1, monday: 6, wednesday: 20))
+    }
+
     // MARK: - R5: one changed count touches one day
 
     func testChangingOneCountRedrawsOnlyThatDay() {
@@ -153,6 +182,26 @@ final class CustomPostingLayoutTests: XCTestCase {
             to: .custom(sixSixThirteen.setting(.sunday, to: 7)),
             in: ev)
         XCTAssertEqual(plan, [.sunday: .redrawImages])
+    }
+
+    func testAChangeAboveTheCollageCapRedrawsNothing() {
+        // Wednesday's collage is its first 10 photos at 13 and at 15, and the
+        // carousel is the photos themselves, so there is no image to redraw.
+        let ev = event([.sunday: 8, .monday: 8, .wednesday: 15])
+        let plan = PostingLayoutSwitch.plan(
+            from: .custom(sixSixThirteen),
+            to: .custom(sixSixThirteen.setting(.wednesday, to: 15)),
+            in: ev)
+        XCTAssertEqual(plan, [:])
+    }
+
+    func testAChangeAcrossTheCollageCapRedrawsTheCollage() {
+        let ev = event([.sunday: 8, .monday: 8, .wednesday: 15])
+        let plan = PostingLayoutSwitch.plan(
+            from: .custom(sixSixThirteen.setting(.wednesday, to: 8)),
+            to: .custom(sixSixThirteen),
+            in: ev)
+        XCTAssertEqual(plan, [.wednesday: .redrawImages])
     }
 
     func testChangingACountToOneRebuildsThatDaysPost() {
@@ -205,6 +254,32 @@ final class CustomPostingLayoutTests: XCTestCase {
         let layout = PostingLayout.custom(sixSixThirteen)
         XCTAssertEqual(CollagePhotoSelection.target(preset: layout, day: .wednesday), 10)
         XCTAssertEqual(CollagePhotoSelection.target(preset: layout, day: .sunday), 6)
+    }
+
+    func testTheNoteSaysTheCarouselPostsWhatTheCollageLeavesOut() {
+        let note = CollagePhotoSelection.extraPhotosNote(
+            photoCount: 13, preset: .custom(sixSixThirteen), day: .wednesday)
+        XCTAssertEqual(note, "Collage uses the first 10 of 13; the carousel posts all 13. "
+                       + "Drag to reorder.")
+    }
+
+    func testTheNoteNamesBothCutsWhenMorePhotosAreAssignedThanPosted() {
+        let note = CollagePhotoSelection.extraPhotosNote(
+            photoCount: 15, preset: .custom(sixSixThirteen), day: .wednesday)
+        XCTAssertEqual(note, "Collage uses the first 10 and the carousel the first 13 "
+                       + "(15 assigned). Drag to reorder.")
+    }
+
+    func testTheLayoutControlsCountTheCollagedPhotos() {
+        let thirteen = CollagePhotoSelection.collagedCount(
+            assigned: 13, preset: .custom(sixSixThirteen), day: .wednesday)
+        XCTAssertEqual(thirteen, 10)
+        XCTAssertTrue(CollagePhotoSelection.offersAlternativeLayouts(photoCount: thirteen),
+                      "a thirteen photo Wednesday still gets New layout for its collage")
+        XCTAssertEqual(CollagePhotoSelection.collagedCount(
+            assigned: 12, preset: .classic, day: .wednesday), 10)
+        XCTAssertEqual(CollagePhotoSelection.collagedCount(
+            assigned: 3, preset: .balanced, day: .sunday), 3)
     }
 
     @MainActor

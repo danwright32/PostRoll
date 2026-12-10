@@ -242,7 +242,9 @@ struct PhotoAssignmentView: View {
                     if isCollageDay(day) {
                         CollageLayoutSection(
                             day: day,
-                            photoCount: dayPhotos[day]?.count ?? 0,
+                            photoCount: CollagePhotoSelection.collagedCount(
+                                assigned: dayPhotos[day]?.count ?? 0,
+                                preset: effectivePreset, day: day),
                             collageSeed: collageSeedBinding(day)
                         )
                     }

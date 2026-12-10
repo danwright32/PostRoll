@@ -35,6 +35,11 @@ struct PostingLayoutControl: View {
 
     @State private var pending: PostingLayout? = nil
 
+    /// Custom counts edited and not yet applied. Dropped once the event's
+    /// counts move under it, so an edit begun against old counts never applies
+    /// over new ones.
+    @State private var draft: CustomCountsDraft? = nil
+
     /// Read live from AppState so it reflects the latest write, not the copy
     /// this view was handed.
     private var live: Event {
@@ -43,6 +48,12 @@ struct PostingLayoutControl: View {
 
     private var effectivePreset: PostingLayout {
         live.effectivePostingPreset(in: defaults)
+    }
+
+    private var currentDraft: CustomCountsDraft? {
+        guard case .custom(let applied) = effectivePreset else { return nil }
+        if let draft, draft.applied == applied { return draft }
+        return CustomCountsDraft(applied: applied)
     }
 
     /// Busy means ANY work that writes this event's media, not a full run
@@ -88,6 +99,9 @@ struct PostingLayoutControl: View {
                     ForEach(PostingPreset.allCases) { preset in
                         Text(preset.displayName).tag(PostingLayout.preset(preset))
                     }
+                    // Its counts are the editor below it, so the label carries
+                    // none.
+                    Text("Custom").tag(effectivePreset.customChoice)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -96,7 +110,7 @@ struct PostingLayoutControl: View {
                 // control truncates rather than wrapping, so the numbers that
                 // make the labels worth reading are the first thing to go. It
                 // is a maximum, so a narrower window still takes less.
-                .frame(maxWidth: 480)
+                .frame(maxWidth: 560)
                 .disabled(isBusy)
             }
             if isBusy {
@@ -114,9 +128,13 @@ struct PostingLayoutControl: View {
                     .font(.system(size: 12))
                     .foregroundStyle(PaintedSurfaces.secondaryText)
             } else {
-                Text(PostingLayoutCopy.thisEvent(effectivePreset))
-                    .font(.system(size: 12))
-                    .foregroundStyle(PaintedSurfaces.secondaryText)
+                if let current = currentDraft {
+                    customCounts(current)
+                } else {
+                    Text(PostingLayoutCopy.thisEvent(effectivePreset))
+                        .font(.system(size: 12))
+                        .foregroundStyle(PaintedSurfaces.secondaryText)
+                }
                 // A day the switch never finished redrawing, said HERE (#1010).
                 //
                 // The export refuses such a day, and its reason is on the export
@@ -149,6 +167,27 @@ struct PostingLayoutControl: View {
             Text(pending.flatMap {
                 PostingLayoutSwitch.confirmation(from: effectivePreset, to: $0, in: live)
             } ?? "")
+        }
+    }
+
+    /// One count per day Custom governs, and one Apply that goes through the
+    /// same confirmation as choosing a named layout.
+    private func customCounts(_ current: CustomCountsDraft) -> some View {
+        HStack(spacing: Spacing.md) {
+            ForEach([DayName.sunday, .monday, .wednesday], id: \.self) { day in
+                let count = current.counts.count(for: day) ?? CustomPostingCounts.range.lowerBound
+                Stepper(value: Binding(get: { count },
+                                       set: { var next = current; next.set(day, to: $0); draft = next }),
+                        in: CustomPostingCounts.range) {
+                    Text("\(day.displayName) \(count)")
+                        .font(.system(size: 12))
+                        .monospacedDigit()
+                        .foregroundStyle(PaintedSurfaces.bodyText)
+                }
+            }
+            Button("Apply") { request(.custom(current.counts)) }
+                .font(.system(size: 12))
+                .disabled(!current.canApply)
         }
     }
 

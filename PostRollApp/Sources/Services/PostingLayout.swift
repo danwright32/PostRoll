@@ -50,6 +50,16 @@ enum PostingLayout: Hashable, Codable, Sendable {
         }
     }
 
+    /// The Custom layout choosing Custom from here selects: this layout when it
+    /// is already Custom, else Custom holding the counts it replaces, so the
+    /// switch itself changes nothing.
+    var customChoice: PostingLayout {
+        switch self {
+        case .custom: return self
+        case .preset(let preset): return .custom(CustomPostingCounts(startingFrom: preset))
+        }
+    }
+
     /// One clause describing what this layout posts.
     var explanation: String {
         switch self {
@@ -210,4 +220,24 @@ struct CustomPostingCounts: Hashable, Codable, Sendable {
                             monday: day == .monday ? value : monday,
                             wednesday: day == .wednesday ? value : wednesday)
     }
+}
+
+/// Custom counts being edited, before one Apply sends them through the layout
+/// switch and its confirmation.
+struct CustomCountsDraft: Equatable {
+    /// The counts the event has now.
+    let applied: CustomPostingCounts
+    private(set) var counts: CustomPostingCounts
+
+    init(applied: CustomPostingCounts) {
+        self.applied = applied
+        counts = applied
+    }
+
+    /// Held to 1 to 20 by `CustomPostingCounts`.
+    mutating func set(_ day: DayName, to value: Int) {
+        counts = counts.setting(day, to: value)
+    }
+
+    var canApply: Bool { counts != applied }
 }

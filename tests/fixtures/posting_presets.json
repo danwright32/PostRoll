@@ -14,7 +14,7 @@
   "",
   "`opening` is the third preset (#900). Sunday carries 7, which is the day Dan had 7 photos worth using and the app used 4; Monday and Wednesday stay at 4. A preset governs all three collage days at once, so this cannot say \"Sunday only\" without also declaring what the other two do, which is why they are pinned here rather than left out.",
   "",
-  "`effective_counts` and `post_types` are the two predicates a posting layout SWITCH is decided by (#1010). They are separate on purpose: switching rebuilds a day's captions only when its POST TYPE changes, and redraws its images only when the format or the effective count changes. Keying the paid half on format alone pays for a caption rebuild on a day whose post type did not move.",
+  "`post_types` and `collage_effective_counts` are the two predicates a posting layout SWITCH is decided by (#1010). They are separate on purpose: switching rebuilds a day's captions only when its POST TYPE changes, and redraws its images only when the format or the collage's effective count changes, because the collage is the only image a collage day draws. Keying the paid half on format alone pays for a caption rebuild on a day whose post type did not move.",
   "",
   "`effective` is min(assigned, count), because the export posts the first `count` photos. What a day actually posts is never more than what is assigned to it, so a preset target above the assigned count changes nothing. The collage is drawn from the first min(count, 10) of them, which `collage_effective_counts` holds separately.",
   "",

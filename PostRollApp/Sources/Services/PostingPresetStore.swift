@@ -133,9 +133,12 @@ enum PostingLayoutSwitch {
     /// with one. Balanced to Classic on such a day changes the format and does
     /// not change the post, and rebuilding its caption buys nothing.
     ///
-    /// Counts are EFFECTIVE counts, because the renderer takes `photos[:count]`.
-    /// A Sunday with three photos posts three under every layout that governs
-    /// it, so no switch between them touches that day at all.
+    /// Images are judged by the COLLAGE's effective count, because the collage
+    /// is the only image a collage day draws and it takes the first
+    /// `min(count, 10)` photos; the carousel is the photos themselves. A Sunday
+    /// with three photos collages three under every layout that governs it, and
+    /// a Wednesday of 15 collages its first 10 at 13 and at 15, so neither
+    /// switch touches that day.
     static func plan(from old: PostingLayout,
                      to new: PostingLayout,
                      in event: Event) -> [DayName: DayLayoutChange] {
@@ -152,8 +155,8 @@ enum PostingLayoutSwitch {
                 != new.postType(for: day, assigned: assigned) {
                 plan[day] = .rebuildPost
             } else if old.format(for: day)?.format != new.format(for: day)?.format
-                || old.effectiveCount(for: day, assigned: assigned)
-                    != new.effectiveCount(for: day, assigned: assigned) {
+                || old.collageEffectiveCount(for: day, assigned: assigned)
+                    != new.collageEffectiveCount(for: day, assigned: assigned) {
                 plan[day] = .redrawImages
             }
         }
@@ -356,6 +359,12 @@ enum CollagePhotoSelection {
         alternativeLayoutRange.contains(photoCount)
     }
 
+    /// How many photos the collage controls work on: the collage's own count,
+    /// which stops at 10 however many the day posts.
+    static func collagedCount(assigned: Int, preset: PostingLayout, day: DayName) -> Int {
+        preset.collageEffectiveCount(for: day, assigned: assigned) ?? assigned
+    }
+
     /// Told to Dan when a day has more photos than its collage will use, so he
     /// knows which ones are in and can drag to reorder.
     ///
@@ -368,8 +377,19 @@ enum CollagePhotoSelection {
         guard preset.isCollageCarousel(day) else { return nil }
         let target = target(preset: preset, day: day)
         guard photoCount > target else { return nil }
-        return "Collage uses the first \(target) photos (\(photoCount) assigned). "
-            + "Drag to reorder."
+        // A Custom day can post more than its collage holds, and then the
+        // photos past the collage are still posted, which this has to say.
+        let posted = preset.effectiveCount(for: day, assigned: photoCount) ?? photoCount
+        if posted <= target {
+            return "Collage uses the first \(target) photos (\(photoCount) assigned). "
+                + "Drag to reorder."
+        }
+        if posted == photoCount {
+            return "Collage uses the first \(target) of \(photoCount); the carousel posts all "
+                + "\(photoCount). Drag to reorder."
+        }
+        return "Collage uses the first \(target) and the carousel the first \(posted) "
+            + "(\(photoCount) assigned). Drag to reorder."
     }
 
     /// What to tell Dan when a day's collage was skipped for want of photos.
