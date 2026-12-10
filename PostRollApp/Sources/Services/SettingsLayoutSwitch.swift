@@ -49,7 +49,7 @@ enum SettingsLayoutSwitch {
                 continue
             }
             let work = PostingLayoutSwitch.work(
-                PostingLayoutSwitch.plan(from: old, to: new, in: event))
+                PostingLayoutSwitch.plan(from: .preset(old), to: .preset(new), in: event))
             if work.redrawDays.isEmpty && work.rebuildDays.isEmpty {
                 impact.unaffected.append(event.name)
             } else {

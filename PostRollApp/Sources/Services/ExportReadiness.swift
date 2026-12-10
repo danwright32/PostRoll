@@ -24,7 +24,7 @@ enum ExportReadiness {
     /// itself and is reported first; a day still drawn for the layout that was
     /// left needs Dan to redraw it, and says so (L11).
     static func blockedReason(for event: Event,
-                              preset: PostingPreset,
+                              preset: PostingLayout,
                               regeneratingDays: Set<DayName>) -> String? {
         blockedReason(regeneratingDays: regeneratingDays,
                       staleDays: PostingLayoutSwitch.staleDays(in: event, preset: preset))
@@ -42,7 +42,7 @@ enum ExportReadiness {
     }
 
     static func canExport(for event: Event,
-                          preset: PostingPreset,
+                          preset: PostingLayout,
                           regeneratingDays: Set<DayName>) -> Bool {
         blockedReason(for: event, preset: preset, regeneratingDays: regeneratingDays) == nil
     }

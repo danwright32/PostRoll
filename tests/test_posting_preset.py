@@ -26,7 +26,7 @@ from postroll.posting_preset import (
     is_collage_carousel,
 )
 
-FIXTURE_PRESETS: tuple[str, ...] = ("balanced", "classic", "opening")
+FIXTURE_PRESETS: tuple[str, ...] = ("balanced", "classic", "opening", "custom")
 
 FIXTURE = json.loads(
     (Path(__file__).parent / "fixtures" / "posting_presets.json").read_text()
@@ -34,7 +34,13 @@ FIXTURE = json.loads(
 
 
 def _ids(cases):
-    return [f"{c['preset'] or 'empty'}-{c['day']}" for c in cases]
+    return [f"{c['preset'] or 'empty'}-{c['day']}"
+            + (f"-{_counts_id(c['custom_counts'])}" if c.get("custom_counts") else "")
+            for c in cases]
+
+
+def _counts_id(counts):
+    return "".join(str(counts[d]) + d[0] for d in ("sunday", "monday", "wednesday"))
 
 
 def test_the_fixture_names_the_same_default():
@@ -48,7 +54,8 @@ def test_the_fixture_names_the_same_formats():
 
 @pytest.mark.parametrize("case", FIXTURE["cases"], ids=_ids(FIXTURE["cases"]))
 def test_day_format_matches_the_fixture(case):
-    result = day_format(case["preset"], case["day"])
+    result = day_format(case["preset"], case["day"],
+                        custom_counts=case.get("custom_counts"))
     if case["format"] is None:
         assert result is None, (
             f"{case['day']} is not governed by the preset, so its format must be "
@@ -60,13 +67,18 @@ def test_day_format_matches_the_fixture(case):
 
 @pytest.mark.parametrize("case", FIXTURE["cases"], ids=_ids(FIXTURE["cases"]))
 def test_collage_count_matches_the_fixture(case):
-    expected = case["count"] if case["format"] == COLLAGE_CAROUSEL else None
-    assert collage_count(case["preset"], case["day"]) == expected
+    if "collage" in case:
+        expected = case["collage"]
+    else:
+        expected = case["count"] if case["format"] == COLLAGE_CAROUSEL else None
+    assert collage_count(case["preset"], case["day"],
+                         custom_counts=case.get("custom_counts")) == expected
 
 
 @pytest.mark.parametrize("case", FIXTURE["cases"], ids=_ids(FIXTURE["cases"]))
 def test_is_collage_carousel_matches_the_fixture(case):
-    assert is_collage_carousel(case["preset"], case["day"]) == (
+    assert is_collage_carousel(case["preset"], case["day"],
+                               custom_counts=case.get("custom_counts")) == (
         case["format"] == COLLAGE_CAROUSEL
     )
 
@@ -104,8 +116,8 @@ def test_the_fixture_covers_every_day_of_the_week_for_every_preset():
 # --- The two predicates a layout SWITCH is decided by (#1010) -----------------
 #
 # Separate on purpose. Switching rebuilds a day's captions only when its POST
-# TYPE changes, and redraws its images only when the format or the effective
-# count changes. Keying the paid half on format alone pays for a caption
+# TYPE changes, and redraws its images only when the format or the number of
+# photos in its collage changes. Keying the paid half on format alone pays for a caption
 # rebuild on a day whose post type did not move.
 
 
@@ -126,14 +138,16 @@ def test_the_post_type_fixture_is_not_empty():
 @pytest.mark.parametrize("case", FIXTURE["effective_counts"])
 def test_effective_count_matches_the_fixture(case):
     assert posting_preset.effective_count(
-        case["preset"], case["day"], case["assigned"]
+        case["preset"], case["day"], case["assigned"],
+        custom_counts=case.get("custom_counts"),
     ) == case["effective"]
 
 
 @pytest.mark.parametrize("case", FIXTURE["post_types"])
 def test_post_type_matches_the_fixture(case):
     assert posting_preset.post_type(
-        case["preset"], case["day"], case["assigned"]
+        case["preset"], case["day"], case["assigned"],
+        custom_counts=case.get("custom_counts"),
     ) == case["post_type"]
 
 
@@ -149,10 +163,11 @@ def test_post_type_is_the_same_function_generate_week_uses():
     from postroll.ai import generate_week
 
     for case in FIXTURE["post_types"]:
+        counts = case.get("custom_counts")
         assert generate_week._auto_post_type(
-            case["day"], case["assigned"], case["preset"]
+            case["day"], case["assigned"], case["preset"], counts
         ) == posting_preset.post_type(
-            case["preset"], case["day"], case["assigned"]
+            case["preset"], case["day"], case["assigned"], custom_counts=counts
         ), f"the two disagree for {case}"
 
 

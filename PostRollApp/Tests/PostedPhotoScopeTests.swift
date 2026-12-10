@@ -71,9 +71,9 @@ final class PostedPhotoScopeTests: XCTestCase {
 
     func testTheSliceIsTheSmallerOfAssignedAndTheTarget() {
         let photos = (1...assigned).map(photo)
-        XCTAssertEqual(PostingPreset.balanced.postedPhotos(photos, on: .sunday).count, posted)
-        XCTAssertEqual(PostingPreset.balanced.postedPhotos(Array(photos.prefix(3)), on: .sunday).count, 3)
-        XCTAssertEqual(PostingPreset.balanced.postedPhotos([], on: .sunday), [])
+        XCTAssertEqual(PostingLayout.balanced.postedPhotos(photos, on: .sunday).count, posted)
+        XCTAssertEqual(PostingLayout.balanced.postedPhotos(Array(photos.prefix(3)), on: .sunday).count, 3)
+        XCTAssertEqual(PostingLayout.balanced.postedPhotos([], on: .sunday), [])
     }
 
     func testADayNoPresetGovernsPostsWhatItHas() {
@@ -81,7 +81,7 @@ final class PostedPhotoScopeTests: XCTestCase {
         // not zero. Four different fallbacks for it used to be written across
         // the app: 0, 10, and the assigned count twice.
         let photos = (1...assigned).map(photo)
-        XCTAssertEqual(PostingPreset.balanced.postedPhotos(photos, on: .thursday), photos)
+        XCTAssertEqual(PostingLayout.balanced.postedPhotos(photos, on: .thursday), photos)
     }
 
     func testTheSliceKeepsTheFirstPhotosInOrder() {
@@ -89,7 +89,7 @@ final class PostedPhotoScopeTests: XCTestCase {
         // that appears in the feed, so taking the wrong end would change the
         // post rather than shorten it.
         let photos = (1...assigned).map(photo)
-        XCTAssertEqual(PostingPreset.balanced.postedPhotos(photos, on: .sunday),
+        XCTAssertEqual(PostingLayout.balanced.postedPhotos(photos, on: .sunday),
                        Array(photos.prefix(posted)))
     }
 

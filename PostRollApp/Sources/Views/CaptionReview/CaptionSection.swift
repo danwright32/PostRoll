@@ -10,6 +10,10 @@ import AppKit
 struct CaptionSection: View {
     let day: DayName
     let postingDay: PostingDay?
+    /// The event's layout, which says which of the day's photos it posts and
+    /// which its collage is made from. No default: a guessed layout would
+    /// edit and picture the wrong photos without anything failing.
+    let postingLayout: PostingLayout
     var previewPaths: [String: String]? = nil
     @Binding var caption: DayCaption
     let isExpanded: Bool
@@ -170,15 +174,28 @@ struct CaptionSection: View {
     /// key so the view stays preset-agnostic.
     private var isCollageCarouselDay: Bool { previewPaths?["collage"] != nil }
 
+    /// The photos the day's collage is made from. The cell editor judges a
+    /// dragged layout against these, since it has one cell per collaged photo.
+    var collagePhotoURLs: [URL] {
+        postingLayout.collagePhotos(postingDay?.photoPaths ?? [], on: day)
+    }
+
+    /// The photos the day posts, which the mockup's carousel pictures.
+    var postedPhotoURLs: [URL] {
+        postingLayout.postedPhotos(postingDay?.photoPaths ?? [], on: day)
+    }
+
     /// What this day's alt text is meant to describe (#1069).
     ///
-    /// The photo count comes from the DAY, which is what a reel is built from,
-    /// rather than from the descriptions or from whatever the caption was
-    /// written off: a reel's alt text is written from a sample and naming the
-    /// sample would send the reviewer to check it against the wrong set.
-    private var altTextScope: String? {
+    /// The photo count is the photos the DAY posts, which is what a reel is
+    /// built from and what a carousel carries, rather than the descriptions or
+    /// whatever the caption was written off: a reel's alt text is written from
+    /// a sample and naming the sample would send the reviewer to check it
+    /// against the wrong set. A day assigned more photos than it posts gets
+    /// descriptions the export drops, and the count note says so.
+    var altTextScope: String? {
         AltTextScope.line(day: day, isCarousel: isCollageCarouselDay,
-                          photos: postingDay?.photoPaths.count ?? 0,
+                          photos: postedPhotoURLs.count,
                           altTexts: caption.altTexts.count,
                           // #1035 stamps these where it can. What is left
                           // unanchored is a day whose photos had already moved,
@@ -658,7 +675,7 @@ struct CaptionSection: View {
                                 Spacer(minLength: 0)
                                 InstagramMockup(
                                     photoURL: postingDay?.photoPaths.first,
-                                    photoURLs: (day == .wednesday || isCollageCarouselDay) ? (postingDay?.photoPaths ?? []) : [],
+                                    photoURLs: (day == .wednesday || isCollageCarouselDay) ? postedPhotoURLs : [],
                                     videoURL: day == .thursday ? previewPaths?["reel"].flatMap({ URL(fileURLWithPath: $0) }) : nil,
                                     videoVersion: graphicVersion,
                                     dayLabel: day.displayName,
@@ -776,7 +793,7 @@ struct CaptionSection: View {
                                         isRegenerating: isRegeneratingGraphic,
                                         onRegenerate: onRegenerateGraphic,
                                         onChangePhotos: onChangeCollagePhotos,
-                                        photoURLs: postingDay?.photoPaths ?? []
+                                        photoURLs: collagePhotoURLs
                                     )
                                     .padding(Spacing.md)
 
@@ -973,6 +990,7 @@ struct CaptionSection: View {
                             ReviewMediaStrip(
                                 day: day,
                                 postingDay: pd,
+                                collagePhotoURLs: collagePhotoURLs,
                                 previewPaths: previewPaths,
                                 isRegenerating: isRegeneratingGraphic,
                                 graphicVersion: graphicVersion,

@@ -60,7 +60,7 @@ struct PhotoAssignmentView: View {
     }
 
     /// This event's layout (its override, or the app wide default).
-    private var effectivePreset: PostingPreset { event.effectivePostingPreset }
+    private var effectivePreset: PostingLayout { event.effectivePostingPreset }
 
     /// Suggestions for a day's per-photo tag popover: this event's performers,
     /// then its own accounts. Built by `PhotoTagSuggestionList` so the list can
@@ -242,7 +242,9 @@ struct PhotoAssignmentView: View {
                     if isCollageDay(day) {
                         CollageLayoutSection(
                             day: day,
-                            photoCount: dayPhotos[day]?.count ?? 0,
+                            photoCount: CollagePhotoSelection.collagedCount(
+                                assigned: dayPhotos[day]?.count ?? 0,
+                                preset: effectivePreset, day: day),
                             collageSeed: collageSeedBinding(day)
                         )
                     }

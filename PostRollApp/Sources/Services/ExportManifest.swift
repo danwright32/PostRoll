@@ -64,7 +64,7 @@ enum ExportManifest {
     /// Read what is actually on disk rather than what the export meant to
     /// write. A manifest built from intentions would list a file the copy step
     /// dropped, which is the exact failure it exists to catch (#79).
-    static func build(folder: URL, preset: PostingPreset, event: String,
+    static func build(folder: URL, preset: PostingLayout, event: String,
                       now: Date = Date()) -> Contents {
         let fm = FileManager.default
         var byDay: [String: [String]] = [:]
@@ -96,7 +96,14 @@ enum ExportManifest {
         }
         byDay[""]?.sort()
 
-        return Contents(exportedAt: now, preset: preset.rawValue, event: event,
+        // A named layout keeps the plain name records have always held; a
+        // Custom one records its counts, which the name alone would lose.
+        let layoutRecord: String
+        switch preset {
+        case .preset(let named): layoutRecord = named.rawValue
+        case .custom: layoutRecord = preset.displayName
+        }
+        return Contents(exportedAt: now, preset: layoutRecord, event: event,
                         filesByDay: byDay, totalFiles: total,
                         unreadableFolders: unreadable)
     }

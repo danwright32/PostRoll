@@ -495,7 +495,7 @@ enum CollaboratorPick {
     /// drift (L107). `respectingFirstPhoto` is off here deliberately: this
     /// question is about which photo SHOULD be in front, so a bias toward
     /// whoever is in front already would answer it with its own premise.
-    static func photoToPromote(event: Event, day: DayName, preset: PostingPreset,
+    static func photoToPromote(event: Event, day: DayName, preset: PostingLayout,
                                stats: (String) -> AccountStats?,
                                asOf now: Date) -> PhotoPromotion? {
         // Collage carousels only. A reel and a single image have no first photo
@@ -645,7 +645,7 @@ enum CollaboratorPick {
     }
 
     static func firstPhotoHandles(event: Event, day: DayName,
-                                  preset: PostingPreset) -> FirstPhotoMembership {
+                                  preset: PostingLayout) -> FirstPhotoMembership {
         // A reel or a single-image post has no first photo to be in.
         guard preset.isCollageCarousel(day),
               let posting = event.days[day.rawValue],
@@ -684,7 +684,7 @@ enum CollaboratorPick {
     ///   reads identically to nobody having entered any numbers.
     /// - Parameter fetchFailed: the fetch owner's own answer (#1431). No
     ///   default, so neither surface can forget to pass it.
-    static func suggest(event: Event, day: DayName, preset: PostingPreset,
+    static func suggest(event: Event, day: DayName, preset: PostingLayout,
                         stats: (String) -> AccountStats?, asOf now: Date,
                         notes: [String] = [], fetchFailed: Bool) -> Result {
         let kind: MembershipKind = preset.isCollageCarousel(day) ? .firstPhoto : .onScreen

@@ -90,11 +90,12 @@ struct Event: Identifiable, Codable, Hashable {
     /// Per-event posting layout. `nil` means follow the app wide default
     /// (`PostingPreset.current`); set on the Export page to give one event a
     /// different layout without changing the default for other events (#66).
-    var postingPresetOverride: PostingPreset? = nil
+    /// Only an event can be Custom; the app wide default is always a preset.
+    var postingPresetOverride: PostingLayout? = nil
 
     /// The layout this event actually uses: its own override, or the app wide
     /// default when it has none.
-    var effectivePostingPreset: PostingPreset {
+    var effectivePostingPreset: PostingLayout {
         effectivePostingPreset(in: AppPreferences.store)
     }
 
@@ -103,8 +104,8 @@ struct Event: Identifiable, Codable, Hashable {
     /// The store is a parameter so a test can point it at a scratch suite
     /// rather than writing Dan's real posting preference and putting it back
     /// afterwards (#116).
-    func effectivePostingPreset(in defaults: UserDefaults) -> PostingPreset {
-        postingPresetOverride ?? PostingPreset.current(in: defaults)
+    func effectivePostingPreset(in defaults: UserDefaults) -> PostingLayout {
+        postingPresetOverride ?? .preset(PostingPreset.current(in: defaults))
     }
 
     // Per-day photo assignments (keyed by DayName.rawValue)
@@ -215,7 +216,7 @@ extension Event {
         partialProgramNotes = try c.decodeIfPresent([String: String].self,          forKey: .partialProgramNotes) ?? [:]
         eventURL          = try c.decodeIfPresent(String.self,                     forKey: .eventURL)          ?? ""
         eventHandles      = try c.decodeIfPresent(String.self,                     forKey: .eventHandles)      ?? ""
-        postingPresetOverride = try c.decodeIfPresent(PostingPreset.self,          forKey: .postingPresetOverride)
+        postingPresetOverride = try c.decodeIfPresent(PostingLayout.self,          forKey: .postingPresetOverride)
         days              = try c.decodeIfPresent([String: PostingDay].self,       forKey: .days)              ?? [:]
         blogPhotoPaths    = try c.decodeIfPresent([URL].self,                      forKey: .blogPhotoPaths)    ?? []
         weekResult        = try c.decodeIfPresent(WeekGenerationResult.self,       forKey: .weekResult)
@@ -277,7 +278,7 @@ extension Event {
     /// rendered paths (the full run, a per day render, and a generation run's
     /// graphics pass), because a writer that forgets it leaves that day
     /// permanently unjudgeable and the export gate silently stops covering it.
-    mutating func recordRenderedLayout(_ preset: PostingPreset, forDays renderedDays: [String]) {
+    mutating func recordRenderedLayout(_ preset: PostingLayout, forDays renderedDays: [String]) {
         for name in renderedDays {
             days[name]?.renderedPostingPreset = preset
         }
@@ -413,7 +414,7 @@ extension PostingDay {
         // sweep (#1010) saw no evidence on any day in the library and
         // refused to report anything, which is exactly what a correct
         // library looks like.
-        renderedPostingPreset = try c.decodeIfPresent(PostingPreset.self,           forKey: .renderedPostingPreset)
+        renderedPostingPreset = try c.decodeIfPresent(PostingLayout.self,           forKey: .renderedPostingPreset)
     }
 
     /// This day's reel layout seed, minting and storing one when there is none.
@@ -1148,7 +1149,7 @@ struct PostingDay: Codable, Hashable {
     /// cannot see (L223), and reading the absence as a mismatch would refuse
     /// every export in the library at once. It is filled in by the next render
     /// of that day.
-    var renderedPostingPreset: PostingPreset? = nil
+    var renderedPostingPreset: PostingLayout? = nil
 }
 
 // MARK: - Standalone media slots

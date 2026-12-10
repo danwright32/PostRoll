@@ -361,7 +361,7 @@ final class CollaboratorPickForDayTests: XCTestCase {
     private func promotion(_ event: Event,
                            _ stats: @escaping (String) -> AccountStats?,
                            day: DayName = .wednesday,
-                           preset: PostingPreset = .balanced)
+                           preset: PostingLayout = .balanced)
         -> CollaboratorPick.PhotoPromotion? {
         CollaboratorPick.photoToPromote(event: event, day: day, preset: preset,
                                         stats: stats, asOf: now)

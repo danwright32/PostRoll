@@ -89,10 +89,11 @@ from .select_cover_photo import (
     _cover_candidates_from_friday_plan,
 )
 from ..posting_preset import (
-    DEFAULT_PRESET,
     COLLAGE_CAROUSEL,
     SINGLE,
+    collage_count,
     day_format,
+    layout_from_manifest,
 )
 
 
@@ -382,7 +383,7 @@ def generate_media(
     shoot_type = manifest.get("shoot_type", "performance")
     pieces     = manifest.get("pieces", [])
     days_data  = manifest.get("days", {})
-    preset     = manifest.get("preset", DEFAULT_PRESET)
+    preset, custom_counts = layout_from_manifest(manifest)
 
     base_dir = output_dir / manifest_folder_name(manifest)
     base_dir.mkdir(parents=True, exist_ok=True)
@@ -470,9 +471,9 @@ def generate_media(
         # decides whether each is a single feed photo + story or a carousel
         # whose collage doubles as the story.
         # ──────────────────────────────────────────────────────────────
-        day_fmt = day_format(preset, day_name)
+        day_fmt = day_format(preset, day_name, custom_counts=custom_counts)
         if day_fmt is not None:
-            kind, count = day_fmt
+            kind, _posted = day_fmt
             if kind == SINGLE:
                 try:
                     working_on(day_name, "story graphic")
@@ -494,6 +495,10 @@ def generate_media(
             elif kind == COLLAGE_CAROUSEL:
                 try:
                     collage_path = str(day_dir / "collage.png")
+                    # The carousel can post more than the collage holds, so
+                    # the collage takes its own, capped count.
+                    count = collage_count(preset, day_name,
+                                          custom_counts=custom_counts)
                     selected = photos[:count]
                     # crop_offsets: list of [x, y, zoom] triples from manifest
                     raw_offsets = day_info.get("crop_offsets")

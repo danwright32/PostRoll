@@ -183,7 +183,7 @@ enum CaptionBlocks {
     /// per-photo tag data of their own (#222). Every other day prints no tag
     /// block at all, so it has no candidates.
     static func dayTagCandidates(event: Event, day: DayName,
-                                 preset: PostingPreset) -> [String] {
+                                 preset: PostingLayout) -> [String] {
         if preset.isCollageCarousel(day) {
             guard let posting = event.days[day.rawValue] else { return [] }
             var seen = Set<String>()
@@ -241,7 +241,7 @@ enum CaptionBlocks {
     /// Declared once, here, rather than inferred from whichever builder ran:
     /// a check derived from the code it is checking can only confirm that code
     /// is self-consistent.
-    static func expected(day: DayName, preset: PostingPreset,
+    static func expected(day: DayName, preset: PostingLayout,
                          hasAltText: Bool, hasPhotoTags: Bool,
                          hasWeekTags: Bool) -> Set<Block> {
         var blocks: Set<Block> = [.caption]

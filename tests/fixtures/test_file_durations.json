@@ -111,6 +111,7 @@
     "test_compare_transports.py": 0.0,
     "test_cover_photo_reuse.py": 0.0,
     "test_crop_geometry_parity.py": 0.0,
+    "test_custom_posting_layout.py": 0.82,
     "test_debug_build_signs_nested_code.py": 2.9699999999999998,
     "test_default_argument_seams.py": 0.9300000000000002,
     "test_design_tokens.py": 0.0,
@@ -746,6 +747,10 @@
     "test_crop_geometry_parity.py": {
       "run": "full-2026-09-05T02:25Z",
       "scale": 1.0
+    },
+    "test_custom_posting_layout.py": {
+      "run": "partial-2026-12-09T20:49Z",
+      "scale": 0.5
     },
     "test_debug_build_signs_nested_code.py": {
       "run": "full-2026-09-05T02:25Z",

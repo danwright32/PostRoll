@@ -33,7 +33,11 @@ struct PostingLayoutControl: View {
     @Environment(AppState.self) private var appState
     @Environment(GenerationManager.self) private var genManager
 
-    @State private var pending: PostingPreset? = nil
+    @State private var pending: PostingLayout? = nil
+
+    /// Custom counts edited and not yet applied, dropped whenever the event's
+    /// layout changes.
+    @State private var editor = CustomCountsEditor()
 
     /// Read live from AppState so it reflects the latest write, not the copy
     /// this view was handed.
@@ -41,8 +45,12 @@ struct PostingLayoutControl: View {
         appState.events.first(where: { $0.id == event.id }) ?? event
     }
 
-    private var effectivePreset: PostingPreset {
+    private var effectivePreset: PostingLayout {
         live.effectivePostingPreset(in: defaults)
+    }
+
+    private var currentDraft: CustomCountsDraft? {
+        editor.draft(for: effectivePreset)
     }
 
     /// Busy means ANY work that writes this event's media, not a full run
@@ -86,17 +94,20 @@ struct PostingLayoutControl: View {
                     set: { request($0) }
                 )) {
                     ForEach(PostingPreset.allCases) { preset in
-                        Text(preset.displayName).tag(preset)
+                        Text(preset.displayName).tag(PostingLayout.preset(preset))
                     }
+                    // Its counts are the editor below it, so the label carries
+                    // none.
+                    Text("Custom").tag(effectivePreset.customChoice)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                // 480 rather than 360 since #900: three segments carry their
-                // counts in the label ("Opening (7·4·4)"), and a segmented
-                // control truncates rather than wrapping, so the numbers that
-                // make the labels worth reading are the first thing to go. It
-                // is a maximum, so a narrower window still takes less.
-                .frame(maxWidth: 480)
+                // Three segments carry their counts in the label ("Opening
+                // (7·4·4)") beside Custom, and a segmented control truncates
+                // rather than wrapping, so the numbers that make the labels
+                // worth reading are the first thing to go (#900). It is a
+                // maximum, so a narrower window still takes less.
+                .frame(maxWidth: 560)
                 .disabled(isBusy)
             }
             if isBusy {
@@ -114,9 +125,18 @@ struct PostingLayoutControl: View {
                     .font(.system(size: 12))
                     .foregroundStyle(PaintedSurfaces.secondaryText)
             } else {
-                Text(PostingLayoutCopy.thisEvent(effectivePreset))
-                    .font(.system(size: 12))
-                    .foregroundStyle(PaintedSurfaces.secondaryText)
+                if let current = currentDraft {
+                    customCounts(current)
+                    if let applied = PostingLayoutCopy.appliedWhileEditing(current, layout: effectivePreset) {
+                        Text(applied)
+                            .font(.system(size: 12))
+                            .foregroundStyle(PaintedSurfaces.secondaryText)
+                    }
+                } else {
+                    Text(PostingLayoutCopy.thisEvent(effectivePreset))
+                        .font(.system(size: 12))
+                        .foregroundStyle(PaintedSurfaces.secondaryText)
+                }
                 // A day the switch never finished redrawing, said HERE (#1010).
                 //
                 // The export refuses such a day, and its reason is on the export
@@ -137,6 +157,7 @@ struct PostingLayoutControl: View {
                 }
             }
         }
+        .onChange(of: effectivePreset) { _, layout in editor.layoutChanged(to: layout) }
         .alert("Change the posting layout?",
                isPresented: Binding(get: { pending != nil },
                                     set: { if !$0 { pending = nil } })) {
@@ -152,10 +173,31 @@ struct PostingLayoutControl: View {
         }
     }
 
+    /// One count per day Custom governs, and one Apply that goes through the
+    /// same confirmation as choosing a named layout.
+    private func customCounts(_ current: CustomCountsDraft) -> some View {
+        HStack(spacing: Spacing.md) {
+            ForEach([DayName.sunday, .monday, .wednesday], id: \.self) { day in
+                let count = current.counts.count(for: day) ?? CustomPostingCounts.range.lowerBound
+                Stepper(value: Binding(get: { count },
+                                       set: { editor.set(day, to: $0, on: effectivePreset) }),
+                        in: CustomPostingCounts.range) {
+                    Text("\(day.displayName) \(count)")
+                        .font(.system(size: 12))
+                        .monospacedDigit()
+                        .foregroundStyle(PaintedSurfaces.bodyText)
+                }
+            }
+            Button("Apply") { request(.custom(current.counts)) }
+                .font(.system(size: 12))
+                .disabled(!current.canApply)
+        }
+    }
+
     /// Confirm only when there is something to lose. A switch on an event with
     /// no photos rebuilds nothing, so it applies straight away rather than
     /// asking a question with no consequence behind it.
-    private func request(_ newValue: PostingPreset) {
+    private func request(_ newValue: PostingLayout) {
         let ev = live
         guard newValue != ev.effectivePostingPreset(in: defaults) else { return }
         if PostingLayoutSwitch.confirmation(from: ev.effectivePostingPreset(in: defaults),
@@ -167,7 +209,7 @@ struct PostingLayoutControl: View {
     }
 
     /// Set this event's override and touch only the days that actually change.
-    private func apply(_ newValue: PostingPreset) {
+    private func apply(_ newValue: PostingLayout) {
         var ev = live
         let old = ev.effectivePostingPreset(in: defaults)
         guard newValue != old else { return }

@@ -65,7 +65,7 @@ struct EventExporter {
     ///     actor. Returning nil for everything is the honest first-run state:
     ///     the accounts are still named, just not ranked.
     static func export(event: Event, to root: URL, days: Set<DayName>? = nil,
-                       preset: PostingPreset = .balanced,
+                       preset: PostingLayout = .balanced,
                        collaboratorStats: (String) -> AccountStats? = { _ in nil },
                        asOf now: Date = Date(),
                        collaboratorNotes: [String] = [],
@@ -230,7 +230,7 @@ struct EventExporter {
     // MARK: - Text generators
 
     private static func masterCaptionText(event: Event, result: WeekGenerationResult?,
-                                          preset: PostingPreset,
+                                          preset: PostingLayout,
                                           collaboratorStats: (String) -> AccountStats?,
                                           asOf now: Date,
                                           collaboratorNotes: [String],

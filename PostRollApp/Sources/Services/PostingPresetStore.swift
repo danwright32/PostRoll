@@ -7,8 +7,10 @@ enum DayFormat: Equatable {
     case collageCarousel  // carousel feed + collage.png (doubles as the story)
 }
 
-/// The app wide posting preset. Mirrors `postroll/posting_preset.py` exactly —
-/// the `rawValue` strings are what travel in the manifest to Python.
+/// A named posting layout, the ones Settings offers as the app wide default.
+/// Mirrors `postroll/posting_preset.py`; the `rawValue` strings are what
+/// travel in the manifest to Python. An event can also use Custom, which is a
+/// `PostingLayout` rather than one of these.
 enum PostingPreset: String, CaseIterable, Identifiable, Codable, Sendable {
     case balanced   // Sun/Mon/Wed: 4 photo carousel + 4 photo collage story
     case classic    // Sun/Mon: single feed photo + story; Wed: 10 photo carousel + collage
@@ -74,68 +76,9 @@ enum PostingPreset: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
-    func isCollageCarousel(_ day: DayName) -> Bool {
-        format(for: day)?.format == .collageCarousel
-    }
-
-    /// How many of `day`'s assigned photos this preset actually posts (#1010).
-    ///
-    /// `min(assigned, target)`, because `generate_media.py` renders
-    /// `photos[:count]`. A target above the assigned count changes nothing: a
-    /// Sunday with three photos posts three under every preset that governs it,
-    /// so switching between them is not a change to that day at all.
-    ///
-    /// nil for a day no preset governs, the same as `format(for:)`, so the
-    /// absence keeps meaning "this day's own handling decides" rather than
-    /// "zero". Mirrored by `posting_preset.effective_count` through
-    /// `tests/fixtures/posting_presets.json`.
-    func effectiveCount(for day: DayName, assigned: Int) -> Int? {
-        guard let count = format(for: day)?.count else { return nil }
-        return min(assigned, count)
-    }
-
-    /// The photos of `day` this preset actually posts.
-    ///
-    /// A day can carry more photos than its preset posts: `generate_media`
-    /// renders `photos[:count]` and the export copies that same slice into
-    /// `carousel/`. Everything that DESCRIBES the post has to be about those
-    /// photographs and no others (#999). It was not: the exported ALT TEXT and
-    /// PHOTO TAGS blocks were labelled against the full assigned list, so a
-    /// Sunday with seven photos under Balanced, which posts four, shipped seven
-    /// alt texts. Alt text is the whole content of the post for a screen reader
-    /// user, and three of those entries describe photographs that are not in
-    /// it.
-    ///
-    /// The `?? photoPaths` is the ungoverned case, said once here rather than
-    /// guessed at each call site: `effectiveCount` returns nil for a day no
-    /// preset governs, meaning "this day's own handling decides", and the app
-    /// had four different fallbacks for it (0, 10, and the assigned count
-    /// twice).
-    func postedPhotos(_ photoPaths: [URL], on day: DayName) -> [URL] {
-        guard let count = effectiveCount(for: day, assigned: photoPaths.count)
-        else { return photoPaths }
-        return Array(photoPaths.prefix(count))
-    }
-
-    /// What kind of post `day` is, given how many photos are assigned to it.
-    ///
-    /// The question that decides whether a layout switch needs a PAID caption
-    /// rebuild, and deliberately not the same question as the format. Python's
-    /// rule includes `photo_count > 1`, so a collage day with ONE photo is a
-    /// `feed_photo`, exactly like a single day with one: a Balanced to Classic
-    /// switch on such a day changes the format and does not change the post.
-    /// Keying the rebuild on format alone pays for that day for nothing.
-    ///
-    /// Strings rather than an enum because they are Python's wire values and
-    /// this exists to agree with them; an enum would need a rawValue that
-    /// exists only for the mirror and could be wrong without anything noticing.
-    /// Mirrored by `posting_preset.post_type`, which `generate_week` delegates
-    /// to, so the app and the pipeline cannot answer this differently (L263).
-    func postType(for day: DayName, assigned: Int) -> String {
-        if isCollageCarousel(day) && assigned > 1 { return "carousel" }
-        if day == .thursday && assigned > 1 { return "scroll_reel" }
-        return "feed_photo"
-    }
+    // What a day posts, how many photos its collage takes and what kind of
+    // post it is are answered by `PostingLayout`, which wraps this table and
+    // Custom's counts in one place.
 
     /// UserDefaults key shared with `PostingPresetStore`.
     static let storageKey = "postroll.posting.preset.v1"
@@ -190,11 +133,14 @@ enum PostingLayoutSwitch {
     /// with one. Balanced to Classic on such a day changes the format and does
     /// not change the post, and rebuilding its caption buys nothing.
     ///
-    /// Counts are EFFECTIVE counts, because the renderer takes `photos[:count]`.
-    /// A Sunday with three photos posts three under every layout that governs
-    /// it, so no switch between them touches that day at all.
-    static func plan(from old: PostingPreset,
-                     to new: PostingPreset,
+    /// Images are judged by the COLLAGE's effective count, because the collage
+    /// is the only image a collage day draws and it takes the first
+    /// `min(count, 10)` photos; the carousel is the photos themselves. A Sunday
+    /// with three photos collages three under every layout that governs it, and
+    /// a Wednesday of 15 collages its first 10 at 13 and at 15, so neither
+    /// switch touches that day.
+    static func plan(from old: PostingLayout,
+                     to new: PostingLayout,
                      in event: Event) -> [DayName: DayLayoutChange] {
         var plan: [DayName: DayLayoutChange] = [:]
         for day in DayName.allCases {
@@ -209,8 +155,8 @@ enum PostingLayoutSwitch {
                 != new.postType(for: day, assigned: assigned) {
                 plan[day] = .rebuildPost
             } else if old.format(for: day)?.format != new.format(for: day)?.format
-                || old.effectiveCount(for: day, assigned: assigned)
-                    != new.effectiveCount(for: day, assigned: assigned) {
+                || old.collageEffectiveCount(for: day, assigned: assigned)
+                    != new.collageEffectiveCount(for: day, assigned: assigned) {
                 plan[day] = .redrawImages
             }
         }
@@ -236,8 +182,8 @@ enum PostingLayoutSwitch {
     /// The two kinds of change get different sentences, because they cost
     /// different things: a rebuilt day loses its caption, a redrawn day does
     /// not (L11).
-    static func confirmation(from old: PostingPreset,
-                             to new: PostingPreset,
+    static func confirmation(from old: PostingLayout,
+                             to new: PostingLayout,
                              in event: Event) -> String? {
         let plan = plan(from: old, to: new, in: event)
         guard !plan.isEmpty else { return nil }
@@ -281,7 +227,7 @@ enum PostingLayoutSwitch {
     ///
     /// A day with nothing recorded is not accused: nil is no evidence, not a
     /// mismatch (L223).
-    static func staleDays(in event: Event, preset: PostingPreset) -> [DayName] {
+    static func staleDays(in event: Event, preset: PostingLayout) -> [DayName] {
         DayName.allCases.filter { day in
             guard let drawn = event.days[day.rawValue]?.renderedPostingPreset,
                   drawn != preset else { return false }
@@ -327,8 +273,15 @@ enum PostingLayoutCopy {
     /// Says "this event" because the Settings screen shows a sentence about the
     /// app wide default in the same words, and a reader has to be able to tell
     /// which of the two they are looking at.
-    static func thisEvent(_ preset: PostingPreset) -> String {
+    static func thisEvent(_ preset: PostingLayout) -> String {
         "This event: \(preset.explanation)."
+    }
+
+    /// The sentence under the Custom counts, or nil while they match what the
+    /// event posts, since the counts themselves already say it then.
+    static func appliedWhileEditing(_ draft: CustomCountsDraft?, layout: PostingLayout) -> String? {
+        guard let draft, draft.canApply else { return nil }
+        return thisEvent(layout)
     }
 
     /// What to say about days whose images were left drawn for the layout this
@@ -364,9 +317,10 @@ enum CollagePhotoSelection {
     /// Smallest set the collage generator can lay out (a 2-photo grid).
     static let minimum = 2
 
-    /// The preset's target photo count for a day's collage (guidance, not a hard cap).
-    static func target(preset: PostingPreset, day: DayName) -> Int {
-        preset.format(for: day)?.count ?? 10
+    /// The layout's target photo count for a day's collage (guidance, not a
+    /// hard cap): the day's count, capped at the most a collage holds.
+    static func target(preset: PostingLayout, day: DayName) -> Int {
+        preset.collageCount(for: day) ?? PostingLayout.collageMaxPhotos
     }
 
     /// Whether a day has enough photos for the collage generator to lay out.
@@ -412,6 +366,12 @@ enum CollagePhotoSelection {
         alternativeLayoutRange.contains(photoCount)
     }
 
+    /// How many photos the collage controls work on: the collage's own count,
+    /// which stops at 10 however many the day posts.
+    static func collagedCount(assigned: Int, preset: PostingLayout, day: DayName) -> Int {
+        preset.collageEffectiveCount(for: day, assigned: assigned) ?? assigned
+    }
+
     /// Told to Dan when a day has more photos than its collage will use, so he
     /// knows which ones are in and can drag to reorder.
     ///
@@ -419,13 +379,24 @@ enum CollagePhotoSelection {
     /// was 10, left over from Classic, so under Balanced this stayed silent
     /// from 5 to 10 photos, which is exactly the range where it was needed
     /// (#195, #119).
-    static func extraPhotosNote(photoCount: Int, preset: PostingPreset,
+    static func extraPhotosNote(photoCount: Int, preset: PostingLayout,
                                 day: DayName) -> String? {
         guard preset.isCollageCarousel(day) else { return nil }
         let target = target(preset: preset, day: day)
         guard photoCount > target else { return nil }
-        return "Collage uses the first \(target) photos (\(photoCount) assigned). "
-            + "Drag to reorder."
+        // A Custom day can post more than its collage holds, and then the
+        // photos past the collage are still posted, which this has to say.
+        let posted = preset.effectiveCount(for: day, assigned: photoCount) ?? photoCount
+        if posted <= target {
+            return "Collage uses the first \(target) photos (\(photoCount) assigned). "
+                + "Drag to reorder."
+        }
+        if posted == photoCount {
+            return "Collage uses the first \(target) of \(photoCount); the carousel posts all "
+                + "\(photoCount). Drag to reorder."
+        }
+        return "Collage uses the first \(target) and the carousel the first \(posted) "
+            + "(\(photoCount) assigned). Drag to reorder."
     }
 
     /// What to tell Dan when a day's collage was skipped for want of photos.

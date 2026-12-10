@@ -64,7 +64,7 @@ from .blog_repair import deadline_from
 from .generate_blog import generate_blog
 from .progress import ProgressWriter
 from .select_reel_photos import select_reel_photos, DEFAULT_MAX_REEL_PHOTOS
-from ..posting_preset import DEFAULT_PRESET, post_type
+from ..posting_preset import DEFAULT_PRESET, layout_from_manifest, post_type
 
 
 DAY_ORDER = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday"]
@@ -160,7 +160,8 @@ def _write_results(output_path: Path, results: dict, *, complete: bool,
     tmp.replace(output_path)
 
 
-def _auto_post_type(day: str, photo_count: int, preset: str = DEFAULT_PRESET) -> str:
+def _auto_post_type(day: str, photo_count: int, preset: str = DEFAULT_PRESET,
+                    custom_counts: dict[str, int] | None = None) -> str:
     """Pick a sensible post_type when the manifest doesn't specify one.
 
     Sunday/Monday/Wednesday are governed by the posting preset: a
@@ -172,7 +173,7 @@ def _auto_post_type(day: str, photo_count: int, preset: str = DEFAULT_PRESET) ->
     a second copy of this would drift in whichever direction flattered the side
     a test happened to read.
     """
-    return post_type(preset, day, photo_count)
+    return post_type(preset, day, photo_count, custom_counts=custom_counts)
 
 
 def generate_week(manifest: dict[str, Any], output_path: Path,
@@ -190,7 +191,7 @@ def generate_week(manifest: dict[str, Any], output_path: Path,
     days_data     = manifest.get("days", {})
     blog_photos   = manifest.get("blog_photos", [])
     event_url     = manifest.get("event_url", "")
-    preset        = manifest.get("preset", DEFAULT_PRESET)
+    preset, custom_counts = layout_from_manifest(manifest)
 
     # Every AI call this run makes records against this event, so "what did
     # this week cost" has an answer (#207). One process handles one event, so
@@ -258,7 +259,7 @@ def generate_week(manifest: dict[str, Any], output_path: Path,
                     print(f"[generate_week] {day_name}: no photos, skipping", flush=True)
                     continue
 
-                post_type    = day_info.get("post_type") or _auto_post_type(day_name, len(photos), preset)
+                post_type    = day_info.get("post_type") or _auto_post_type(day_name, len(photos), preset, custom_counts)
                 tag_handles  = day_info.get("tag_handles") or None
                 name_mentions = day_info.get("name_mentions") or None
                 notes        = day_info.get("notes", "")
@@ -267,10 +268,11 @@ def generate_week(manifest: dict[str, Any], output_path: Path,
             # For Thursday's scroll reel: the reel itself can have 50-200+ photos
             # (the visual asset is generated locally by ffmpeg), but Claude only
             # needs a representative sample to write the caption. Wednesday's
-            # collage photos are already a curated sample of the event (4 or 10
-            # depending on the posting preset), so reuse them as Claude's
-            # context: same event, same shoot, no extra selection step, never
-            # blows past Claude's request size limit.
+            # photos are already a curated sample of the event, so reuse them
+            # as Claude's context: same event, same shoot, no extra selection
+            # step. A Custom Wednesday can hold up to 20, and twenty at the
+            # downscaled size still fit Claude's request size limit. Sending
+            # only the photos each day posts is #1707.
             # What the POST holds, taken before any sampling below replaces
             # `photos` with a handful of them. Passed to the caption prompt so
             # it is asked about the reel it is actually writing for (#1067).

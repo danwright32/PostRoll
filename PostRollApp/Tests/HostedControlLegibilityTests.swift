@@ -1114,6 +1114,8 @@ extension HostedControlLegibilityTests {
         surfaces.append(("tag fields, clean", { try self.renderTagFields(handles: "@guestartist") }))
         surfaces.append(("tag fields, a name typed as a handle",
                          { try self.renderTagFields(handles: "@guestartist, DPR Dance") }))
+        surfaces.append(("posting layout control, Custom, narrow",
+                         { try self.renderCustomLayoutControl(width: 620) }))
         surfaces.append(("settings, nothing saved yet",
                          { try self.renderSettings(key: nil, book: Self.emptyBook()) }))
         surfaces.append(("settings, a key and a full handle book",
@@ -1150,6 +1152,9 @@ extension HostedControlLegibilityTests {
              { try self.renderOCRProgressScreen(estimateSeconds: nil, wordless: $0) }),
             ("screen: PhotoAssignmentView",
              { try self.renderPhotoAssignmentScreen(wordless: $0) }),
+            ("screen: PhotoAssignmentView, Custom 6·6·13 with 13 on Wednesday",
+             { try self.renderPhotoAssignmentScreen(layout: Self.sixSixThirteen,
+                                                    wednesdayPhotos: 13, wordless: $0) }),
             ("screen: AssetGenerationView",
              { try self.renderAssetGenerationScreen(wordless: $0) }),
             ("screen: OCRReviewView",
@@ -1359,6 +1364,7 @@ extension HostedControlLegibilityTests {
         let view = ScrollView {
             CaptionSection(day: .wednesday,
                            postingDay: day,
+                           postingLayout: .balanced,
                            caption: .constant(caption),
                            isExpanded: true,
                            onToggle: {},
@@ -1491,13 +1497,14 @@ extension HostedControlLegibilityTests {
     /// that moves the event on, below the cut and out of every review.
     static let screenSize = CGSize(width: 900, height: 1100)
 
-    private func renderScreen(_ view: some View,
+    private func renderScreen(_ view: some View, height: CGFloat = screenSize.height,
                               wordless: Bool = false) throws -> NSBitmapImageRep {
-        try WordFootprint.hosted(
+        let size = CGSize(width: Self.screenSize.width, height: height)
+        return try WordFootprint.hosted(
             ScrollView { view }
-                .frame(width: Self.screenSize.width, height: Self.screenSize.height)
+                .frame(width: size.width, height: size.height)
                 .background(PaintedSurfaces.page),
-            size: Self.screenSize, wordless: wordless)
+            size: size, wordless: wordless)
     }
 
     /// A scratch directory per render, so nothing drawn here can read or write
@@ -1570,8 +1577,16 @@ extension HostedControlLegibilityTests {
     /// event and the app's state and nothing else, which is why parts of it
     /// (the photo grid, the tag fields panel) were already renderable and on
     /// the sheet before the screen around them was.
-    private func renderPhotoAssignmentScreen(wordless: Bool = false) throws -> NSBitmapImageRep {
-        let event = Self.sampleEvent(stage: .photosAssigned)
+    private func renderPhotoAssignmentScreen(layout: PostingLayout? = nil,
+                                             wednesdayPhotos: Int = 0,
+                                             wordless: Bool = false) throws -> NSBitmapImageRep {
+        var event = Self.sampleEvent(stage: .photosAssigned)
+        event.postingPresetOverride = layout
+        if wednesdayPhotos > 0 {
+            var wednesday = PostingDay(day: .wednesday)
+            wednesday.photoPaths = Self.renderPhotos(wednesdayPhotos)
+            event.days[DayName.wednesday.rawValue] = wednesday
+        }
         return try renderScreen(
             PhotoAssignmentView(event: event)
                 .environment(Self.scratchAppState(event))
@@ -1582,6 +1597,8 @@ extension HostedControlLegibilityTests {
                 // Observable is a FATAL ERROR rather than a failing assertion,
                 // so the whole sheet died and said nothing about the screen.
                 .withAppOwners(AppOwners()),
+                                // Tall enough to reach Wednesday when it has photos.
+                                height: wednesdayPhotos > 0 ? 3200 : Self.screenSize.height,
                                 wordless: wordless)
     }
 
@@ -1842,6 +1859,24 @@ extension HostedControlLegibilityTests {
         return try WordFootprint.hosted(view,
                                         size: CGSize(width: width, height: height),
                                         wordless: false)
+    }
+
+    static let sixSixThirteen = PostingLayout.custom(
+        CustomPostingCounts(sunday: 6, monday: 6, wednesday: 13))
+
+    /// Paths that exist nowhere, so a grid draws its loading placeholders.
+    private static func renderPhotos(_ n: Int) -> [URL] {
+        (1...n).map { URL(fileURLWithPath: "/tmp/postroll-render/photo-\($0).jpg") }
+    }
+
+    /// The layout control with Custom chosen, as an event set to 6, 6, 13 shows it.
+    private func renderCustomLayoutControl(width: CGFloat) throws -> NSBitmapImageRep {
+        var event = Self.sampleEvent(stage: .photosAssigned)
+        event.postingPresetOverride = Self.sixSixThirteen
+        return try render(PostingLayoutControl(event: event, defaults: Self.scratchDefaults())
+                            .environment(Self.scratchAppState(event))
+                            .withAppOwners(AppOwners()),
+                          width: width, height: 110)
     }
 
     /// A suite of its own per call, so nothing drawn here can reach, or be

@@ -11,7 +11,7 @@ import XCTest
 final class SettingsLayoutSwitchTests: XCTestCase {
 
     private func event(_ name: String, _ counts: [DayName: Int],
-                       override: PostingPreset? = nil) -> Event {
+                       override: PostingLayout? = nil) -> Event {
         var event = Event(name: name, org: "Decoda", venue: "Merkin Hall",
                           date: Date(timeIntervalSince1970: 1_775_000_000),
                           shootType: .fullShow)
