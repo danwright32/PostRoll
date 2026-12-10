@@ -116,8 +116,8 @@ def test_the_fixture_covers_every_day_of_the_week_for_every_preset():
 # --- The two predicates a layout SWITCH is decided by (#1010) -----------------
 #
 # Separate on purpose. Switching rebuilds a day's captions only when its POST
-# TYPE changes, and redraws its images only when the format or the effective
-# count changes. Keying the paid half on format alone pays for a caption
+# TYPE changes, and redraws its images only when the format or the number of
+# photos in its collage changes. Keying the paid half on format alone pays for a caption
 # rebuild on a day whose post type did not move.
 
 

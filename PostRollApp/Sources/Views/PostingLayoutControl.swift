@@ -102,11 +102,11 @@ struct PostingLayoutControl: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                // 480 rather than 360 since #900: three segments carry their
-                // counts in the label ("Opening (7·4·4)"), and a segmented
-                // control truncates rather than wrapping, so the numbers that
-                // make the labels worth reading are the first thing to go. It
-                // is a maximum, so a narrower window still takes less.
+                // Three segments carry their counts in the label ("Opening
+                // (7·4·4)") beside Custom, and a segmented control truncates
+                // rather than wrapping, so the numbers that make the labels
+                // worth reading are the first thing to go (#900). It is a
+                // maximum, so a narrower window still takes less.
                 .frame(maxWidth: 560)
                 .disabled(isBusy)
             }

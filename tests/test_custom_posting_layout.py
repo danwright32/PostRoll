@@ -53,7 +53,10 @@ def test_every_enterable_count_posts_that_many_and_never_collages_more_than_ten(
         assert collage_count(CUSTOM, day, custom_counts=counts) == min(count, 10)
     for assigned in (0, 1, count, CUSTOM_MAX_COUNT):
         used = collage_effective_count(CUSTOM, day, assigned, custom_counts=counts)
-        assert used is None or used <= min(assigned, COLLAGE_MAX_PHOTOS)
+        if count == 1:
+            assert used is None
+        else:
+            assert used == min(assigned, count, COLLAGE_MAX_PHOTOS)
 
 
 def test_the_collage_effective_fixture_is_not_empty():

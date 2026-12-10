@@ -344,6 +344,20 @@ final class CustomPostingLayoutTests: XCTestCase {
         XCTAssertEqual(section.postedPhotoURLs, photos(13))
     }
 
+    func testTheAltTextLineCountsThePostedPhotosNotEveryAssignedOne() {
+        var wednesday = PostingDay(day: .wednesday)
+        wednesday.photoPaths = photos(15)
+        var caption = DayCaption()
+        caption.altTexts = (1...15).map { "Photo \($0)" }
+        let section = CaptionSection(day: .wednesday, postingDay: wednesday,
+                                     postingLayout: .custom(sixSixThirteen),
+                                     caption: .constant(caption),
+                                     isExpanded: false, onToggle: {},
+                                     onRevise: { _, _ in })
+        XCTAssertEqual(section.altTextScope?.contains("there are 15 for 13 photographs"), true,
+                       "two of the fifteen descriptions are for photos the carousel does not post: \(section.altTextScope ?? "nil")")
+    }
+
     @MainActor
     func testTheExportDrawsTheLayoutDraggedForTheCollagedPhotos() {
         // The editor saves one cell per collaged photo, so a thirteen photo

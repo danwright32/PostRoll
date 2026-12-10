@@ -187,13 +187,15 @@ struct CaptionSection: View {
 
     /// What this day's alt text is meant to describe (#1069).
     ///
-    /// The photo count comes from the DAY, which is what a reel is built from,
-    /// rather than from the descriptions or from whatever the caption was
-    /// written off: a reel's alt text is written from a sample and naming the
-    /// sample would send the reviewer to check it against the wrong set.
-    private var altTextScope: String? {
+    /// The photo count is the photos the DAY posts, which is what a reel is
+    /// built from and what a carousel carries, rather than the descriptions or
+    /// whatever the caption was written off: a reel's alt text is written from
+    /// a sample and naming the sample would send the reviewer to check it
+    /// against the wrong set. A day assigned more photos than it posts gets
+    /// descriptions the export drops, and the count note says so.
+    var altTextScope: String? {
         AltTextScope.line(day: day, isCarousel: isCollageCarouselDay,
-                          photos: postingDay?.photoPaths.count ?? 0,
+                          photos: postedPhotoURLs.count,
                           altTexts: caption.altTexts.count,
                           // #1035 stamps these where it can. What is left
                           // unanchored is a day whose photos had already moved,
