@@ -35,10 +35,9 @@ struct PostingLayoutControl: View {
 
     @State private var pending: PostingLayout? = nil
 
-    /// Custom counts edited and not yet applied. Dropped once the event's
-    /// counts move under it, so an edit begun against old counts never applies
-    /// over new ones.
-    @State private var draft: CustomCountsDraft? = nil
+    /// Custom counts edited and not yet applied, dropped whenever the event's
+    /// layout changes.
+    @State private var editor = CustomCountsEditor()
 
     /// Read live from AppState so it reflects the latest write, not the copy
     /// this view was handed.
@@ -51,9 +50,7 @@ struct PostingLayoutControl: View {
     }
 
     private var currentDraft: CustomCountsDraft? {
-        guard case .custom(let applied) = effectivePreset else { return nil }
-        if let draft, draft.applied == applied { return draft }
-        return CustomCountsDraft(applied: applied)
+        editor.draft(for: effectivePreset)
     }
 
     /// Busy means ANY work that writes this event's media, not a full run
@@ -130,6 +127,11 @@ struct PostingLayoutControl: View {
             } else {
                 if let current = currentDraft {
                     customCounts(current)
+                    if let applied = PostingLayoutCopy.appliedWhileEditing(current, layout: effectivePreset) {
+                        Text(applied)
+                            .font(.system(size: 12))
+                            .foregroundStyle(PaintedSurfaces.secondaryText)
+                    }
                 } else {
                     Text(PostingLayoutCopy.thisEvent(effectivePreset))
                         .font(.system(size: 12))
@@ -155,6 +157,7 @@ struct PostingLayoutControl: View {
                 }
             }
         }
+        .onChange(of: effectivePreset) { _, layout in editor.layoutChanged(to: layout) }
         .alert("Change the posting layout?",
                isPresented: Binding(get: { pending != nil },
                                     set: { if !$0 { pending = nil } })) {
@@ -177,7 +180,7 @@ struct PostingLayoutControl: View {
             ForEach([DayName.sunday, .monday, .wednesday], id: \.self) { day in
                 let count = current.counts.count(for: day) ?? CustomPostingCounts.range.lowerBound
                 Stepper(value: Binding(get: { count },
-                                       set: { var next = current; next.set(day, to: $0); draft = next }),
+                                       set: { editor.set(day, to: $0, on: effectivePreset) }),
                         in: CustomPostingCounts.range) {
                     Text("\(day.displayName) \(count)")
                         .font(.system(size: 12))

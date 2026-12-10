@@ -277,6 +277,13 @@ enum PostingLayoutCopy {
         "This event: \(preset.explanation)."
     }
 
+    /// The sentence under the Custom counts, or nil while they match what the
+    /// event posts, since the counts themselves already say it then.
+    static func appliedWhileEditing(_ draft: CustomCountsDraft?, layout: PostingLayout) -> String? {
+        guard let draft, draft.canApply else { return nil }
+        return thisEvent(layout)
+    }
+
     /// What to say about days whose images were left drawn for the layout this
     /// event has moved away from (#1010), or nil when there are none.
     ///

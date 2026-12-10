@@ -241,3 +241,34 @@ struct CustomCountsDraft: Equatable {
 
     var canApply: Bool { counts != applied }
 }
+
+/// The Custom counts editor's state as the event's layout changes under it.
+///
+/// Any change to the layout drops an edit not yet applied. Matching the edit
+/// to the counts alone is not enough: Custom, then Balanced, then Custom again
+/// lands on the same counts, and an edit abandoned on the first visit would
+/// come back as if it were what the event posts.
+struct CustomCountsEditor: Equatable {
+    private var edited: CustomCountsDraft?
+    private var editedOn: PostingLayout?
+
+    /// The counts to show for `layout`, or nil when it is a named layout.
+    func draft(for layout: PostingLayout) -> CustomCountsDraft? {
+        guard case .custom(let applied) = layout else { return nil }
+        if let edited, editedOn == layout { return edited }
+        return CustomCountsDraft(applied: applied)
+    }
+
+    mutating func set(_ day: DayName, to value: Int, on layout: PostingLayout) {
+        guard var next = draft(for: layout) else { return }
+        next.set(day, to: value)
+        edited = next
+        editedOn = layout
+    }
+
+    mutating func layoutChanged(to layout: PostingLayout) {
+        guard layout != editedOn else { return }
+        edited = nil
+        editedOn = nil
+    }
+}

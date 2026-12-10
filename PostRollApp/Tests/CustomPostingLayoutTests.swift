@@ -173,6 +173,54 @@ final class CustomPostingLayoutTests: XCTestCase {
         XCTAssertEqual(draft.counts, CustomPostingCounts(sunday: 1, monday: 6, wednesday: 20))
     }
 
+    func testAnEditIsDroppedWhenTheLayoutLeavesCustomAndComesBackToTheSameCounts() {
+        let fours = PostingLayout.custom(CustomPostingCounts(sunday: 4, monday: 4, wednesday: 4))
+        var editor = CustomCountsEditor()
+        editor.layoutChanged(to: fours)
+        editor.set(.sunday, to: 7, on: fours)
+        XCTAssertEqual(editor.draft(for: fours)?.canApply, true)
+
+        editor.layoutChanged(to: .preset(.balanced))
+        XCTAssertNil(editor.draft(for: .preset(.balanced)), "a named layout has no counts to edit")
+        editor.layoutChanged(to: fours)
+
+        XCTAssertEqual(editor.draft(for: fours)?.counts, CustomPostingCounts(sunday: 4, monday: 4, wednesday: 4),
+                       "the counts shown are the ones the event posts, not an edit abandoned earlier")
+        XCTAssertEqual(editor.draft(for: fours)?.canApply, false)
+    }
+
+    func testAnEditIsKeptWhileTheLayoutStaysTheSame() {
+        let layout = PostingLayout.custom(sixSixThirteen)
+        var editor = CustomCountsEditor()
+        editor.layoutChanged(to: layout)
+        editor.set(.monday, to: 9, on: layout)
+        editor.layoutChanged(to: layout)
+        editor.set(.wednesday, to: 12, on: layout)
+        XCTAssertEqual(editor.draft(for: layout)?.counts,
+                       CustomPostingCounts(sunday: 6, monday: 9, wednesday: 12))
+    }
+
+    func testAnEditIsDroppedWhenItIsApplied() {
+        let before = PostingLayout.custom(sixSixThirteen)
+        let after = PostingLayout.custom(sixSixThirteen.setting(.monday, to: 9))
+        var editor = CustomCountsEditor()
+        editor.layoutChanged(to: before)
+        editor.set(.monday, to: 9, on: before)
+        editor.layoutChanged(to: after)
+        XCTAssertEqual(editor.draft(for: after)?.applied, sixSixThirteen.setting(.monday, to: 9))
+        XCTAssertEqual(editor.draft(for: after)?.canApply, false)
+    }
+
+    func testTheAppliedCountsAreSaidOnlyWhileAnEditWaits() {
+        let layout = PostingLayout.custom(sixSixThirteen)
+        var draft = CustomCountsDraft(applied: sixSixThirteen)
+        XCTAssertNil(PostingLayoutCopy.appliedWhileEditing(draft, layout: layout),
+                     "the steppers already show the counts in use")
+        draft.set(.sunday, to: 7)
+        XCTAssertEqual(PostingLayoutCopy.appliedWhileEditing(draft, layout: layout),
+                       PostingLayoutCopy.thisEvent(layout))
+    }
+
     // MARK: - R5: one changed count touches one day
 
     func testChangingOneCountRedrawsOnlyThatDay() {

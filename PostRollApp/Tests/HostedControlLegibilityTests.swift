@@ -1861,8 +1861,6 @@ extension HostedControlLegibilityTests {
                                         wordless: false)
     }
 
-    /// A suite of its own per call, so nothing drawn here can reach, or be
-    /// reached by, the preferences the app really uses (L2).
     static let sixSixThirteen = PostingLayout.custom(
         CustomPostingCounts(sunday: 6, monday: 6, wednesday: 13))
 
@@ -1881,6 +1879,8 @@ extension HostedControlLegibilityTests {
                           width: width, height: 110)
     }
 
+    /// A suite of its own per call, so nothing drawn here can reach, or be
+    /// reached by, the preferences the app really uses (L2).
     private static func scratchDefaults() -> UserDefaults {
         UserDefaults(suiteName: "settings-render-\(UUID().uuidString)")!
     }
