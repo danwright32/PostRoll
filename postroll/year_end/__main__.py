@@ -12,6 +12,7 @@ def parser() -> argparse.ArgumentParser:
     commands = top.add_subparsers(dest="command", required=True)
     for name, help_text in (
             ("draft", "start a plan from the favorites and what PostRoll knows"),
+            ("order", "write a page showing the slides in order, before any words are written"),
             ("crops", "write the page where the word slides are cropped, or keep what it saved"),
             ("check", "list every rule the plan breaks"),
             ("collaborators", "rank each post's tagged accounts"),
@@ -40,6 +41,8 @@ def run(args: argparse.Namespace) -> int:
     year = plan.load(args.year)
     if args.command == "crops":
         print(crops.keep(args.use, year) if args.use else crops.write_page(year))
+    elif args.command == "order":
+        print(deliver.order(year))
     elif args.command == "check":
         found = captions.problems(year)
         print("\n".join(found) or "The plan breaks no rule.")

@@ -337,10 +337,80 @@ def test_the_review_page_shows_every_slide_from_the_files_it_drew(year):
 
 
 @pytest.mark.parametrize("text, refused", [
-    ("I shot 44 performances and delivered 10,254 photos.", False),
-    ("I delivered 10,254 photos.", False),
+    ("I shot 40 performances and delivered 9,100 photos.", False),
+    ("I delivered 9,100 photos.", False),
     ("40,000 photos taken", True),
     ("I shot over 9,000 frames", True),
 ])
 def test_photos_delivered_can_be_said_and_photos_taken_cannot(text, refused):
     assert bool(captions.PHOTOS_TAKEN.search(text)) is refused
+
+
+def save_taken(path, day):
+    exif = Image.Exif()
+    exif.get_ifd(0x8769)[0x9003] = f"{day.replace('-', ':')} 19:30:00"
+    Image.new("RGB", (300, 200)).save(path, exif=exif)
+
+
+@pytest.fixture
+def drafted(tmp_path, monkeypatch):
+    monkeypatch.setenv("POSTROLL_DATA_DIR", str(tmp_path / "data"))
+    (tmp_path / "favorites").mkdir()
+    (tmp_path / "data").mkdir()
+
+    def run(photos, events):
+        for name, day in photos.items():
+            save_taken(tmp_path / "favorites" / name, day)
+        (tmp_path / "data" / "events.json").write_text(json.dumps(events))
+        assert main(["draft", "--year", "2031", "--photos", str(tmp_path / "favorites"), "--output", str(tmp_path / "out")]) == 0
+        made = json.loads((tmp_path / "data" / "year-end" / "2031" / "plan.json").read_text())
+        return [r for p in made["posts"] for r in p["slides"]]
+    return run
+
+
+def test_a_show_with_the_exact_name_wins_over_a_longer_one(drafted):
+    rows = drafted({"Spring Concert (Pier 9)-1.jpg": "2031-05-12"},
+                   [event("Spring Concert for the Harbor", venue="Pier 1"), event("Spring Concert", venue="Pier 9")])
+    assert rows[0]["show"] == "Spring Concert at Pier 9"
+
+
+def test_a_partly_matching_name_on_another_day_is_no_match(drafted, capsys):
+    rows = drafted({"Spring Concert (Pier 9)-1.jpg": "2031-05-12"}, [event("Spring Concert for the Harbor")])
+    assert rows[0]["show"] == ""
+    assert "No PostRoll show matches this photo: Spring Concert" in capsys.readouterr().out
+
+
+def test_the_date_is_the_day_the_photo_was_taken_even_with_no_match(drafted):
+    rows = drafted({"Harbor Jazz (Pier 9)-1.jpg": "2031-04-20", "Unknown (Pier 9)-1.jpg": "2031-06-02"}, [event("Harbor Jazz")])
+    assert {r["photo"]: r["date"] for r in rows} == {"Harbor Jazz (Pier 9)-1.jpg": "2031-04-20", "Unknown (Pier 9)-1.jpg": "2031-06-02"}
+    assert next(r["show"] for r in rows if "Jazz" in r["photo"]) == "Harbor Jazz at Harbor Hall"
+
+
+def test_a_draft_does_not_start_in_alphabetical_order(drafted):
+    rows = drafted({f"{letter} Show (Pier 9)-1.jpg": "2031-04-20" for letter in "ABCDEFGHIJKLMNOPQR"}, [])
+    names = [r["photo"] for r in rows]
+    for post in (names[:6], names[6:12], names[12:]):
+        assert post != sorted(post)
+
+
+def test_the_order_can_be_seen_before_any_caption_is_written(year, capsys):
+    def blank(d):
+        for s in d["posts"][0]["slides"]:
+            s["alt"] = ""
+            s.pop("show", None)
+    year(blank)
+    assert main(["order", "--year", "2031"]) == 0
+    page = (year.home / "2031" / "order.html").read_text()
+    assert "<b>2</b> 12 performances" in page and "<b>3</b> Show 1 (Harbor Hall)-1" in page and "<b>15</b>" in page
+
+
+@pytest.mark.parametrize("size", [(1600, 900), (400, 300)])
+def test_a_photo_that_is_not_three_by_two_is_named(year, size):
+    Image.new("RGB", size).save(year.photos / "Show 1 (Harbor Hall)-1.jpg")
+    found = problems(year, lambda d: None)
+    assert any("slide 2" in p and "3:2" in p for p in found) and any("slide 3" in p and "3:2" in p for p in found)
+
+
+def test_a_show_with_no_venue_in_postroll_does_not_end_in_at(drafted):
+    rows = drafted({"Harbor Jazz (Pier 9)-1.jpg": "2031-04-20"}, [event("Harbor Jazz", venue="")])
+    assert rows[0]["show"] == "Harbor Jazz"

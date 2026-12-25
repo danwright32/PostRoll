@@ -40,24 +40,43 @@ files, never in the code, a test, an issue or a commit.
 
 ## Steps
 
-1. **Ask first, one picker at a time.** Where are the favorites? Has anybody asked not to have their
-   photos shared this year? What counts as a performance (in 2026 rehearsals did, and portraits,
-   birds and misc did not)? Which days does he want: carousels, a reel, both? Add new names to
-   `do-not-show.json` before drafting.
-2. **Work out the numbers.** Performances, clients and how many were new, venues, hours and photos
-   delivered come from his hours spreadsheet and the delivered galleries. Show him each with its
-   source, and let him choose which ones become slides.
+1. **Ask first, one picker at a time.** Which folder are the favorites in? Dan exports them himself with
+   his own Lightroom filter, one per show, from separate concert, theater and dance catalogs. Has
+   anybody asked not to have their photos shared this year? Which days does he want: carousels, a
+   reel, both? Add new names to `do-not-show.json` before drafting.
+2. **Work out the numbers** from his hours spreadsheet and the archive of delivered galleries. Show him
+   each with its source, and let him choose which become slides. His definitions:
+   - Rehearsals count as performances. Portraits, birds and misc are left out of everything.
+   - Delivered counts color photos only, never the black and white copies. Look for a gallery whose
+     delivered cell is blank.
+   - Carnegie Hall is one venue, and performances there cover all its rooms.
+   - Two groups at one school are two clients. A client is new when neither the archive nor the older
+     shoots in the spreadsheet has them.
+   - He turned down days to delivery, photos an hour and photos a gallery. Don't offer those again.
 3. **Start the plan.**
-   `draft --photos <favorites> --output <finished folder>` deals the photos into three posts and fills
-   in the show, venue, date, organization and handles PostRoll knows. It prints the photos it could
-   not match and the shows with no favorite. The finished folder is a new one, never the one the
-   favorites are in. Ask Dan about a missing show: it may be on purpose.
-4. **Arrange the slides.** Mix shows, venues and kinds of performance within each post, and put a
-   strong photo third, right after the cover and the first number. Each post opens with a number
-   slide, has one more a few slides in, and ends with a thank you. A number slide uses a photo from
-   the same post. The slide shapes are below.
+   `draft --photos <favorites> --output <finished folder>` shuffles the photos into three posts and fills
+   in the date each was taken, with the show, venue, organization and handles PostRoll knows. It prints
+   the photos it could not match, and PostRoll's shows with no favorite. PostRoll does not hold every
+   show, so also compare the favorites with the spreadsheet's list, and ask Dan about each show with
+   none: it may be an oversight or on purpose. The finished folder is a new one, never the one the
+   favorites are in.
+4. **Arrange the slides.** Give each post a theme that its two numbers and its thank you share. In 2026:
+   the year (performances, clients, thanks to artists and clients), the work (photos delivered, hours,
+   thanks to audiences) and the places (venues, performances at Carnegie Hall, thanks to venues and
+   crews). In each post:
+   - Slide 1 is the cover and slide 2 the opening number. Three photos follow, then the second number
+     as slide 6. The thank you is last, over the post's last photo.
+   - A number goes over a photo from the same post.
+   - Mix shows, venues and kinds of performance, and never leave them in alphabetical order.
+   - Photo slides carry no words. A memorial is the only exception.
+
+   `order` writes a page of the slides with their finished numbers. Open it in Chrome and settle the
+   order with Dan before any crop or caption. He names slides by those numbers.
 5. **Set the crops.** `crops` writes a page. Open it in Chrome; Dan drags each photo, then presses
-   Save my crops. `crops --use ~/Downloads/year-end-crops.json` checks and keeps what he saved.
+   Save my crops. Chrome adds a number to the name when an older file is in Downloads, so find the
+   newest `year-end-crops*.json` and give its path to `crops --use`, which checks and keeps it. The
+   words stay centered. When a photo needs them higher or lower, set that slide's `wy` in `crops.json`
+   (negative is up; -0.17 cleared a row of dancers in 2026).
 6. **Write the captions.** Fill in each opening, the caption line for every photo (`show`), the photo
    tags, five hashtags and the location. `tags` holds the people and groups in that photo. Tag the
    presenter too, and the venue only where the post stays within 20 accounts. Mention an account with
@@ -68,6 +87,8 @@ files, never in the code, a test, an issue or a commit.
    a post. Skip any marked never invite, and spread the invitations so one account is not asked on
    two posts.
 8. **Write the reel.** `reel` in the plan holds its caption, tags, hashtags, collaborators and music.
+   Dan wants "My <year> favorites" and then every show's credits again, so group the shows by presenter
+   and venue to fit. Give 20 accounts an @, write the rest by name, and put those on the tag list.
    It runs every photo in date order, so each photo needs its `date`. Reels have no tags on the photos,
    so `tags` is one list. The file has no sound: suggest three tracks that suit the year with a picker,
    and Dan adds his choice in Instagram. `reel` makes it, in about a minute.

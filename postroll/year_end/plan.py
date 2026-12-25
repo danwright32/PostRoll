@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import random
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -8,10 +9,13 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
+from PIL import Image
+
 from postroll.caption_blocks import bare_username, is_real_handle, photo_tag_is_account
 from postroll.data_root import data_root
 
 APPLE_EPOCH = 978_307_200
+EXIF_DETAILS, DATE_TAKEN = 0x8769, 0x9003
 MENTION = re.compile(r"@([A-Za-z0-9_.]+)")
 LEADING_NUMBER = re.compile(r"^\d\d ")
 
@@ -182,11 +186,23 @@ def known_handles() -> set[str]:
     return {h for event in events() for h in event_handles(event)}
 
 
+def day_taken(photo: Path) -> str:
+    taken = str(Image.open(photo).getexif().get_ifd(EXIF_DETAILS).get(DATE_TAKEN) or "")
+    found = re.match(r"(\d{4}):(\d\d):(\d\d) ", taken)
+    return "-".join(found.groups()) if found else ""
+
+
 def matching_event(photo: Path, shows: list[dict[str, Any]]) -> dict[str, Any] | None:
-    name = squash(LEADING_NUMBER.sub("", photo.stem).split(" (")[0])
-    hits = [e for e in shows
-            if (title := squash(e.get("name") or "")) and (title in name or name in title)]
-    return max(hits, key=lambda e: len(squash(e["name"])), default=None)
+    name, taken = squash(LEADING_NUMBER.sub("", photo.stem).split(" (")[0]), day_taken(photo)
+    titled = [(squash(e.get("name") or ""), e) for e in shows]
+    same_day = [e for title, e in titled if title and event_day(e) == taken and (title in name or name in title)]
+    exact = [e for title, e in titled if title == name]
+    if exact:
+        return next((e for e in exact if e in same_day), exact[0])
+    if taken:
+        return same_day[0] if len(same_day) == 1 else None
+    loose = [e for title, e in titled if title and (title in name or name in title)]
+    return loose[0] if len(loose) == 1 else None
 
 
 def tags_on(photo: Path, event: dict[str, Any]) -> list[str]:
@@ -207,18 +223,19 @@ def draft(year: int, photos: Path, output: Path) -> tuple[Path, list[str], list[
                    if p.suffix.lower() in (".jpg", ".jpeg") and not p.name.startswith("."))
     if not files:
         raise PlanError(f"No photos were found in {photos}")
+    random.Random(year).shuffle(files)
     shows, used, unknown = events(year), set(), []
     dealt: list[list[dict[str, Any]]] = [[], [], []]
     for i, photo in enumerate(files):
         event = matching_event(photo, shows)
         row: dict[str, Any] = {"photo": str(photo.relative_to(photos)), "show": "", "tags": [],
-                               "alt": "", "date": ""}
+                               "alt": "", "date": day_taken(photo)}
         if event is None:
             unknown.append(photo.name)
         else:
             used.add(event["name"])
-            row.update(show=f"{event['name']} at {event['venue']}", tags=tags_on(photo, event),
-                       date=event_day(event),
+            row.update(show=" at ".join(filter(None, (event["name"], event.get("venue")))), tags=tags_on(photo, event),
+                       date=row["date"] or event_day(event),
                        fromPostRoll={"org": event.get("org", ""), "handles": event_handles(event)})
         dealt[i % 3].append(row)
     plan = {"year": year, "photos": str(photos), "output": str(output), "handleSources": {},

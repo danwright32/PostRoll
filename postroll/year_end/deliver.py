@@ -41,6 +41,32 @@ def stage(year: Year, target: Path) -> list[str]:
     return [*made, "Captions.txt"]
 
 
+def _page(title: str, body: str) -> str:
+    return (
+        '<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+        f"<title>{title}</title><style>{crops.font_faces()}"
+        "body{margin:0 auto;max-width:1500px;padding:24px 32px 64px;background:#FBF7F1;color:#333;font:16px/1.5 Lato,sans-serif}"
+        "h1,h2{font-family:Merriweather,serif;font-weight:400}pre{white-space:pre-wrap;font:inherit;max-width:80ch}"
+        ".grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--slide,420px),1fr));gap:28px}figure{margin:0}"
+        "img{width:100%;display:block}figcaption p{margin:4px 0 0}video{width:360px}</style>"
+        f"<h1>{title}</h1>{body}</html>")
+
+
+def order(year: Year) -> Path:
+    out = []
+    for post in year.posts:
+        out.append(f'<h2>Post {post.number}</h2><div class="grid" style="--slide:260px">')
+        for s in post.slides:
+            if s.kind == "cover":
+                continue
+            out.append(f'<figure><img src="{html.escape(s.photo.absolute().as_uri(), quote=True)}" alt="">'
+                       f"<figcaption><b>{s.number}</b> {html.escape(s.title)}</figcaption></figure>")
+        out.append("</div>")
+    page = folder(year.year) / "order.html"
+    page.write_text(_page(f"Year end order, {year.year}", "".join(out)))
+    return page
+
+
 def preview(year: Year) -> Path:
     home = folder(year.year) / "preview"
     stage(year, home)
@@ -62,14 +88,7 @@ def preview(year: Year) -> Path:
                    f"<p>Music, added in Instagram: {html.escape(year.reel.music)}</p>"
                    '<video src="reel.mp4" controls muted playsinline></video>')
     page = folder(year.year) / "review.html"
-    page.write_text(
-        '<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
-        f"<title>Year end posts, {year.year}</title><style>{crops.font_faces()}"
-        "body{margin:0 auto;max-width:1500px;padding:24px 32px 64px;background:#FBF7F1;color:#333;font:16px/1.5 Lato,sans-serif}"
-        "h1,h2{font-family:Merriweather,serif;font-weight:400}pre{white-space:pre-wrap;font:inherit;max-width:80ch}"
-        ".grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:28px}figure{margin:0}"
-        "img{width:100%;display:block}figcaption p{margin:4px 0 0}video{width:360px}</style>"
-        f"<h1>Year end posts, {year.year}</h1>{''.join(out)}</html>")
+    page.write_text(_page(f"Year end posts, {year.year}", "".join(out)))
     return page
 
 

@@ -15,6 +15,7 @@ from postroll.data_root import data_root
 from .plan import MENTION, Post, Reel, Year, do_not_show, known_handles, read_json, squash
 from .slides import FEWEST_COVER_PHOTOS
 
+SHAPE, SHAPE_SLACK = 1.5, 0.01
 CHARACTERS, MENTIONS, HASHTAGS, SLIDES, COLLABORATORS = 2200, 20, 5, 20, 5
 PICTURES = r"(?:photos|photographs|pictures|images|frames|shots)"
 TAKEN = r"(?:took|taken|shot|snapped|captured|clicked)"
@@ -100,6 +101,10 @@ def problems(year: Year) -> list[str]:
                 found.append(f"{where} needs a number and a label")
             if s.kind == "thanks" and not s.thanks:
                 found.append(f"{where} has no thank you")
+            if s.photo:
+                wide, high = ImageOps.exif_transpose(Image.open(s.photo)).size
+                if abs(wide / high - SHAPE) > SHAPE_SLACK:
+                    found.append(f"{where}: {s.photo.name} is {wide} by {high}, and every slide is landscape, 3:2")
             if s.kind != "photo":
                 continue
             if not s.show:
@@ -107,9 +112,6 @@ def problems(year: Year) -> list[str]:
             if s.photo.name in seen:
                 found.append(f"{where}: {s.photo.name} is used twice, and is also {seen[s.photo.name]}")
             seen[s.photo.name] = where
-            size = ImageOps.exif_transpose(Image.open(s.photo)).size
-            if size[0] <= size[1]:
-                found.append(f"{where}: {s.photo.name} is not landscape, and every slide is")
             if year.reel and not re.fullmatch(rf"{year.year}-\d\d-\d\d", s.date):
                 found.append(f"{where} has no date in {year.year}, and the reel runs in date order")
     if year.reel:
