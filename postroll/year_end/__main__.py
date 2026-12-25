@@ -1,0 +1,74 @@
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from . import captions, crops, deliver, plan, reel
+
+
+def parser() -> argparse.ArgumentParser:
+    top = argparse.ArgumentParser(prog="python -m postroll.year_end")
+    commands = top.add_subparsers(dest="command", required=True)
+    for name, help_text in (
+            ("draft", "start a plan from the favorites and what PostRoll knows"),
+            ("crops", "write the page where the word slides are cropped, or keep what it saved"),
+            ("check", "list every rule the plan breaks"),
+            ("collaborators", "rank each post's tagged accounts"),
+            ("reel", "make the reel of every photo"),
+            ("preview", "draw everything and write the page to approve it on"),
+            ("finish", "write the finished posts and captions")):
+        command = commands.add_parser(name, help=help_text)
+        command.add_argument("--year", type=int, required=True)
+        if name == "draft":
+            command.add_argument("--photos", type=Path, required=True)
+            command.add_argument("--output", type=Path, required=True)
+        if name == "crops":
+            command.add_argument("--use", type=Path, help="the file the crop page saved")
+    return top
+
+
+def run(args: argparse.Namespace) -> int:
+    if args.command == "draft":
+        target, unknown, unused = plan.draft(args.year, args.photos, args.output)
+        print(f"Plan started: {target}")
+        for photo in unknown:
+            print(f"No PostRoll show matches this photo: {photo}")
+        for show in unused:
+            print(f"No favorite from this show: {show}")
+        return 0
+    year = plan.load(args.year)
+    if args.command == "crops":
+        print(crops.keep(args.use, year) if args.use else crops.write_page(year))
+    elif args.command == "check":
+        found = captions.problems(year)
+        print("\n".join(found) or "The plan breaks no rule.")
+        return 1 if found else 0
+    elif args.command == "collaborators":
+        for post in year.posts:
+            print(f"Post {post.number}")
+            for c in captions.collaborators(post):
+                score = "not measured" if c.interactions is None else f"{c.interactions} interactions a post"
+                notes = [f"{c.followers} followers" if c.followers is not None else "followers unknown"]
+                notes += ["quiet"] if c.interactions is not None and not c.lively else []
+                notes += ["never invite"] if c.never_invite else []
+                print(f"  {c.handle}: {score}, {', '.join(notes)}, slides {', '.join(map(str, c.slides))}")
+    elif args.command == "reel":
+        print(reel.render(year))
+    elif args.command == "preview":
+        print(deliver.preview(year))
+    else:
+        print(f"Finished posts are in {deliver.finish(year)}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    try:
+        return run(parser().parse_args(argv))
+    except plan.PlanError as error:
+        print(error, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

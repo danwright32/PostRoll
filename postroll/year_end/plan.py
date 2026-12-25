@@ -1,0 +1,230 @@
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+from urllib.parse import unquote
+
+from postroll.caption_blocks import bare_username, is_real_handle, photo_tag_is_account
+from postroll.data_root import data_root
+
+APPLE_EPOCH = 978_307_200
+MENTION = re.compile(r"@([A-Za-z0-9_.]+)")
+LEADING_NUMBER = re.compile(r"^\d\d ")
+
+
+class PlanError(Exception):
+    pass
+
+
+@dataclass
+class Slide:
+    number: int
+    kind: str
+    photo: Path | None = None
+    show: str = ""
+    tags: list[str] = field(default_factory=list)
+    alt: str = ""
+    big: str = ""
+    label: str = ""
+    thanks: str = ""
+    memorial: str = ""
+    date: str = ""
+    presenter: list[str] = field(default_factory=list)
+
+    @property
+    def filename(self) -> str:
+        return f"{self.number:02d} {self.title}.jpg"
+
+    @property
+    def title(self) -> str:
+        if self.kind == "number":
+            return f"{self.big} {self.label}".replace("/", "-")
+        if self.kind == "thanks":
+            return "Thank you"
+        if self.kind == "cover":
+            return self.label
+        return LEADING_NUMBER.sub("", self.photo.stem)
+
+
+@dataclass
+class Post:
+    number: int
+    opening: str
+    hashtags: list[str]
+    location: str
+    collaborators: list[str]
+    slides: list[Slide]
+
+    @property
+    def photos(self) -> list[Slide]:
+        return [s for s in self.slides if s.kind == "photo"]
+
+    @property
+    def tags(self) -> list[str]:
+        return list(dict.fromkeys(t for s in self.slides for t in s.tags))
+
+
+@dataclass
+class Reel:
+    number: int
+    caption: str
+    hashtags: list[str]
+    location: str
+    collaborators: list[str]
+    tags: list[str]
+    music: str
+    seconds: float
+
+
+@dataclass
+class Year:
+    year: int
+    output: Path
+    posts: list[Post]
+    reel: Reel | None
+    handle_sources: dict[str, str]
+
+
+def home() -> Path:
+    return data_root() / "year-end"
+
+
+def folder(year: int) -> Path:
+    return home() / str(year)
+
+
+def read_json(path: Path, what: str) -> Any:
+    try:
+        return json.loads(path.read_text())
+    except FileNotFoundError:
+        raise PlanError(f"{what} is not there: {path}") from None
+    except json.JSONDecodeError as error:
+        raise PlanError(f"{what} cannot be read ({error}): {path}") from None
+
+
+def do_not_show() -> list[str]:
+    path = home() / "do-not-show.json"
+    names = read_json(path, "The do-not-show list, which may be an empty list but has to exist,")
+    if not isinstance(names, list) or not all(isinstance(n, str) and squash(n) for n in names):
+        raise PlanError(f"The do-not-show list has to be a list of names: {path}")
+    return names
+
+
+def squash(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def load(year: int) -> Year:
+    raw = read_json(folder(year) / "plan.json", f"The plan for {year}")
+    try:
+        return _read(raw)
+    except KeyError as error:
+        raise PlanError(f"The plan for {year} has no {error} where one is needed") from None
+
+
+def _read(raw: dict[str, Any]) -> Year:
+    base = Path(raw["photos"])
+    posts = []
+    for n, p in enumerate(raw["posts"], 1):
+        slides = [Slide(1, "cover", alt=p["coverAlt"], label=f"{raw['year']} cover")]
+        for s in p["slides"]:
+            photo = base / s["photo"]
+            if not photo.is_file():
+                raise PlanError(f"Post {n}: the photo {s['photo']} is not in {base}")
+            known = s.get("fromPostRoll", {})
+            kind = "number" if "number" in s else "thanks" if "thanks" in s else "photo"
+            slides.append(Slide(
+                len(slides) + 1, kind, photo, show=s.get("show", ""), tags=list(s.get("tags", [])),
+                alt=s.get("alt", ""), big=s.get("number", ""), label=s.get("label", ""),
+                thanks=s.get("thanks", ""), memorial=s.get("memorial", ""), date=s.get("date", ""),
+                presenter=[known.get("org", ""), *known.get("handles", [])]))
+        posts.append(Post(n, p["opening"], p["hashtags"], p["location"], p["collaborators"], slides))
+    reel = raw.get("reel")
+    return Year(
+        raw["year"], Path(raw["output"]), posts,
+        Reel(len(posts) + 1, reel["caption"], reel["hashtags"], reel["location"],
+             reel["collaborators"], reel["tags"], reel.get("music", ""), reel.get("seconds", 20))
+        if reel else None,
+        {k.lower(): v for k, v in raw["handleSources"].items() if v})
+
+
+def events(year: int | None = None) -> list[dict[str, Any]]:
+    found = read_json(data_root() / "events.json", "PostRoll's list of shows")
+    if year is None:
+        return found
+    return [e for e in found if event_day(e).startswith(f"{year}-")]
+
+
+def event_day(event: dict[str, Any]) -> str:
+    moment = datetime.fromtimestamp(event["date"] + APPLE_EPOCH, timezone.utc)
+    return moment.astimezone().date().isoformat()
+
+
+def event_handles(event: dict[str, Any]) -> list[str]:
+    handles = [h for h in re.split(r"[\s,]+", event.get("eventHandles") or "") if is_real_handle(h)]
+    for day in (event.get("days") or {}).values():
+        for tags in (day.get("photoTags") or {}).values():
+            handles += [t for t in tags if photo_tag_is_account(t)]
+    for result in (event.get("weekResult") or {}).values():
+        if isinstance(result, dict):
+            handles += MENTION.findall(result.get("caption") or "")
+    for performer in (event.get("ocrResult") or {}).get("performers") or []:
+        if is_real_handle(performer.get("handle") or ""):
+            handles.append(performer["handle"])
+    return list(dict.fromkeys(bare_username(h).rstrip(".").lower() for h in handles))
+
+
+def known_handles() -> set[str]:
+    return {h for event in events() for h in event_handles(event)}
+
+
+def matching_event(photo: Path, shows: list[dict[str, Any]]) -> dict[str, Any] | None:
+    name = squash(LEADING_NUMBER.sub("", photo.stem).split(" (")[0])
+    hits = [e for e in shows
+            if (title := squash(e.get("name") or "")) and (title in name or name in title)]
+    return max(hits, key=lambda e: len(squash(e["name"])), default=None)
+
+
+def tags_on(photo: Path, event: dict[str, Any]) -> list[str]:
+    stem = LEADING_NUMBER.sub("", photo.stem)
+    for day in (event.get("days") or {}).values():
+        for path, tags in (day.get("photoTags") or {}).items():
+            if Path(unquote(path)).stem == stem:
+                return [bare_username(t).lower() for t in tags if photo_tag_is_account(t)]
+    return [bare_username(h).lower() for h in re.split(r"[\s,]+", event.get("eventHandles") or "")
+            if is_real_handle(h)]
+
+
+def draft(year: int, photos: Path, output: Path) -> tuple[Path, list[str], list[str]]:
+    target = folder(year) / "plan.json"
+    if target.exists():
+        raise PlanError(f"There is already a plan for {year}, and it was left alone: {target}")
+    files = sorted(p for p in photos.rglob("*")
+                   if p.suffix.lower() in (".jpg", ".jpeg") and not p.name.startswith("."))
+    if not files:
+        raise PlanError(f"No photos were found in {photos}")
+    shows, used, unknown = events(year), set(), []
+    dealt: list[list[dict[str, Any]]] = [[], [], []]
+    for i, photo in enumerate(files):
+        event = matching_event(photo, shows)
+        row: dict[str, Any] = {"photo": str(photo.relative_to(photos)), "show": "", "tags": [],
+                               "alt": "", "date": ""}
+        if event is None:
+            unknown.append(photo.name)
+        else:
+            used.add(event["name"])
+            row.update(show=f"{event['name']} at {event['venue']}", tags=tags_on(photo, event),
+                       date=event_day(event),
+                       fromPostRoll={"org": event.get("org", ""), "handles": event_handles(event)})
+        dealt[i % 3].append(row)
+    plan = {"year": year, "photos": str(photos), "output": str(output), "handleSources": {},
+            "posts": [{"opening": "", "hashtags": ["#dwphotony"], "location": "New York, New York",
+                       "collaborators": [], "coverAlt": "", "slides": rows}
+                      for rows in dealt if rows]}
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(plan, indent=2, ensure_ascii=False) + "\n")
+    return target, unknown, sorted({e["name"] for e in shows} - used)

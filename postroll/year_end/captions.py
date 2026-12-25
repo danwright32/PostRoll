@@ -1,0 +1,163 @@
+from __future__ import annotations
+
+import re
+from collections import Counter
+from collections.abc import Iterable
+from dataclasses import dataclass
+
+from PIL import Image, ImageOps
+
+from postroll.ai.collaborator_metric import COMMENT_WEIGHT, Account, liveliness_floor
+from postroll.ai.collaborator_metric import load as measured_accounts
+from postroll.caption_blocks import MAX_TAGS_PER_POST, is_real_handle
+from postroll.data_root import data_root
+
+from .plan import MENTION, Post, Reel, Year, do_not_show, known_handles, read_json, squash
+from .slides import FEWEST_COVER_PHOTOS
+
+CHARACTERS, MENTIONS, HASHTAGS, SLIDES, COLLABORATORS = 2200, 20, 5, 20, 5
+PICTURES = r"(?:photos|photographs|pictures|images|frames|shots)"
+TAKEN = r"(?:took|taken|shot|snapped|captured|clicked)"
+PHOTOS_TAKEN = re.compile(
+    rf"(?i)\b{TAKEN}\b(?:(?!deliver)[^.\n]){{0,30}}?\b\d[\d,]*\+?\s+(?:\w+\s+){{0,2}}{PICTURES}\b"
+    rf"|\b\d[\d,]*\+?\s+(?:\w+\s+){{0,2}}{PICTURES}\s+(?:I\s+|were\s+)?{TAKEN}\b")
+DASHES = re.compile("[\u2013\u2014]")
+
+
+def mentions(text: str) -> list[str]:
+    return [h.rstrip(".").lower() for h in MENTION.findall(text)]
+
+
+def caption(post: Post) -> str:
+    lines = "\n".join(f"{s.number}. {s.show}" for s in post.photos)
+    return f"{post.opening}\n\n{lines}\n\n{' '.join(post.hashtags)}"
+
+
+def reel_caption(reel: Reel) -> str:
+    return f"{reel.caption}\n\n{' '.join(reel.hashtags)}"
+
+
+def account_records() -> dict[str, dict]:
+    records = read_json(data_root() / "accounts.json", "PostRoll's list of accounts")["records"]
+    return {r["handle"].lower(): r.get("stats") or {} for r in records}
+
+
+def _post_text(post: Post) -> list[str]:
+    out = [post.opening, *post.hashtags, *post.collaborators]
+    for s in post.slides:
+        out += [s.show, s.alt, s.big, s.label, s.thanks, s.memorial, *s.tags, s.photo.stem if s.photo else ""]
+    return out
+
+
+def _shared(name: str, text: str, tags: list[str], item: Post | Reel, everything: Iterable[str],
+            known: set[str], hidden: list[str], presenters: Iterable[str] = ()) -> list[str]:
+    named = mentions(text)
+    found = [f"{name}: {count} {what}, and the limit is {limit}" for what, count, limit in (
+        ("characters", len(text), CHARACTERS), ("mentions", len(named), MENTIONS),
+        ("hashtags", text.count("#"), HASHTAGS), ("tagged accounts", len(set(tags)), MAX_TAGS_PER_POST),
+        ("collaborators", len(item.collaborators), COLLABORATORS)) if count > limit]
+    found += [f"{name}: {h} is not one hashtag" for h in item.hashtags if not re.fullmatch(r"#\w+", h)]
+    found += [f"{name}: @{h} is mentioned twice" for h, n in Counter(named).items() if n > 1]
+    found += [f"{name}: @{h} is a collaborator but is not tagged" for h in item.collaborators if h not in tags]
+    for handle in dict.fromkeys([*named, *tags, *item.collaborators]):
+        if not is_real_handle(handle):
+            found.append(f"{name}: {handle} is not a handle Instagram would accept")
+        elif handle.lower() not in known:
+            found.append(f"{name}: @{handle} is not in PostRoll, so look it up and write where it "
+                         "was found under handleSources")
+    everything = list(everything)
+    found += [f"{name}: {h} is on the do-not-show list" for h in hidden
+              if any(squash(h) in squash(text) for text in [*everything, *presenters])]
+    if any(PHOTOS_TAKEN.search(t) for t in everything):
+        found.append(f"{name}: gives a number of photos taken, which is never shared")
+    if any(DASHES.search(t) for t in everything):
+        found.append(f"{name}: has a dash used as punctuation")
+    if not item.location:
+        found.append(f"{name}: has no location")
+    return found
+
+
+def problems(year: Year) -> list[str]:
+    hidden = do_not_show()
+    known = known_handles() | set(account_records()) | set(year.handle_sources)
+    found: list[str] = []
+    seen: dict[str, str] = {}
+    for post in year.posts:
+        name = f"Post {post.number}"
+        found += _shared(name, caption(post), post.tags, post, _post_text(post), known, hidden,
+                         [name for s in post.slides for name in s.presenter])
+        if not post.opening:
+            found.append(f"{name}: has no opening")
+        if len(post.slides) > SLIDES:
+            found.append(f"{name}: {len(post.slides)} slides, and the limit is {SLIDES}")
+        if len(post.photos) < FEWEST_COVER_PHOTOS:
+            found.append(f"{name}: {len(post.photos)} photos, and the cover needs {FEWEST_COVER_PHOTOS}")
+        for s in post.slides:
+            where = f"{name} slide {s.number}"
+            if not s.alt:
+                found.append(f"{where} has no alt text")
+            if s.kind == "number" and not (s.big and s.label):
+                found.append(f"{where} needs a number and a label")
+            if s.kind == "thanks" and not s.thanks:
+                found.append(f"{where} has no thank you")
+            if s.kind != "photo":
+                continue
+            if not s.show:
+                found.append(f"{where} has no caption line")
+            if s.photo.name in seen:
+                found.append(f"{where}: {s.photo.name} is used twice, and is also {seen[s.photo.name]}")
+            seen[s.photo.name] = where
+            size = ImageOps.exif_transpose(Image.open(s.photo)).size
+            if size[0] <= size[1]:
+                found.append(f"{where}: {s.photo.name} is not landscape, and every slide is")
+            if year.reel and not re.fullmatch(rf"{year.year}-\d\d-\d\d", s.date):
+                found.append(f"{where} has no date in {year.year}, and the reel runs in date order")
+    if year.reel:
+        text = reel_caption(year.reel)
+        found += _shared("The reel", text, year.reel.tags, year.reel,
+                         [text, *year.reel.tags, *year.reel.collaborators], known, hidden)
+        if not year.reel.caption:
+            found.append("The reel: has no caption")
+    return found
+
+
+def sheet(year: Year) -> str:
+    out = []
+    for post in year.posts:
+        tags = "\n".join(f"{s.number}: {', '.join(s.tags)}" for s in post.slides if s.tags)
+        alt = "\n".join(f"{s.number}: {s.alt}" for s in post.slides)
+        out.append(f"=== DAY {post.number} (folder Post {post.number}) ===\n{caption(post)}\n\n"
+                   f"PHOTO TAGS:\n{tags}\n\nLOCATION:\n{post.location}\n\n"
+                   f"COLLABORATORS:\n{', '.join(post.collaborators)}\n\nALT TEXT:\n{alt}\n")
+    if year.reel:
+        reel = year.reel
+        music = f"\n\nMUSIC (add it in Instagram):\n{reel.music}" if reel.music else ""
+        out.append(f"=== DAY {reel.number}, REEL (folder Post {reel.number}) ===\n{reel_caption(reel)}\n\n"
+                   f"TAG LIST:\n{', '.join(reel.tags)}\n\nLOCATION:\n{reel.location}\n\n"
+                   f"COLLABORATORS:\n{', '.join(reel.collaborators)}{music}\n")
+    return "\n\n".join(out)
+
+
+@dataclass(frozen=True)
+class Candidate:
+    handle: str
+    slides: list[int]
+    followers: int | None
+    interactions: int | None
+    lively: bool
+    never_invite: bool
+
+
+def collaborators(post: Post) -> list[Candidate]:
+    records, floor = account_records(), liveliness_floor(measured_accounts())
+    out = []
+    for handle in post.tags:
+        stats = records.get(handle.lower(), {})
+        followers, likes, comments = (stats.get(k) for k in ("followers", "likes", "comments"))
+        rate = Account(followers, likes, comments, measured=bool(stats)).engagement_rate
+        out.append(Candidate(
+            handle, [s.number for s in post.slides if handle in s.tags], followers,
+            None if rate is None else (likes or 0) + COMMENT_WEIGHT * (comments or 0),
+            rate is not None and rate >= floor, bool(stats.get("neverInvite"))))
+    return sorted(out, key=lambda c: (c.never_invite, c.interactions is None, not c.lively,
+                                      -(c.interactions or 0), -(c.followers or 0)))

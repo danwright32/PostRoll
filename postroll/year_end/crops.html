@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Year end crops, /*YEAR*/</title>
+<style>
+/*FONTS*/
+:root{--ink:#333;--teal:#2E5866;--cream:#F5E6D3;--paper:#FBF7F1;--line:#D9CDBD}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 16px/1.5 Lato,sans-serif}
+header{position:sticky;top:0;z-index:5;display:flex;gap:24px;align-items:center;justify-content:space-between;padding:14px 32px;background:var(--paper);border-bottom:1px solid var(--line)}
+h1{margin:0;font:400 22px/1.3 Merriweather,serif}
+header p{margin:2px 0 0}
+main{max-width:1500px;margin:0 auto;padding:8px 32px 64px}
+h2{margin:32px 0 14px;font:400 19px Merriweather,serif}
+.row{display:grid;grid-template-columns:repeat(auto-fill,minmax(440px,1fr));gap:28px}
+.frame{position:relative;container-type:inline-size;aspect-ratio:2000/1333;overflow:hidden;background:#000;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}
+.frame.moving{cursor:grabbing}
+.frame:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
+.frame img{position:absolute;inset:0;width:100%;height:100%;transform-origin:0 0;pointer-events:none}
+.words{position:absolute;left:50%;top:50%;width:max-content;max-width:82.6cqw;color:#fff;text-align:center;pointer-events:none}
+.big{font:400 19.49cqw/1 Merriweather,serif;letter-spacing:-.02em}
+.small{margin-top:2.05cqw;font:400 4.87cqw/1.35 Lato,sans-serif}
+.ty{font:400 6.41cqw/1.45 Merriweather,serif;text-wrap:balance}
+.tools{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:center;margin-top:10px}
+input[type=range]{width:100%;height:28px;margin:0;accent-color:var(--teal);cursor:pointer}
+button{font:700 15px Lato,sans-serif;color:var(--teal);background:transparent;border:1px solid var(--teal);border-radius:6px;padding:7px 14px;cursor:pointer}
+button:hover{background:var(--cream)}
+button:disabled{opacity:.45;cursor:default;background:transparent}
+.save{color:#fff;background:var(--teal);padding:11px 22px;font-size:16px;white-space:nowrap}
+.save:hover{background:#234450}
+.tools button{grid-column:2;justify-self:end}
+#said{min-height:1.5em;text-align:right}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Year end crops, /*YEAR*/</h1><p>Drag a photo to move it.</p></div>
+  <div><button class="save" id="save">Save my crops</button><div id="said" role="status"></div></div>
+</header>
+<main id="main"></main>
+<script id="data" type="application/json">/*DATA*/</script>
+<script>
+const slides = JSON.parse(document.getElementById("data").textContent);
+const KEY = "year-end-crops-/*YEAR*/";
+const said = document.getElementById("said");
+let kept = {};
+try { kept = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { kept = {}; }
+const state = {};
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+function tidy(c) {
+  c.scale = clamp(c.scale, 1, 3);
+  const room = 1 - 1 / c.scale;
+  c.x = clamp(c.x, 0, room);
+  c.y = clamp(c.y, 0, room);
+  c.dim = clamp(c.dim, 0.1, 1);
+  return c;
+}
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text) e.textContent = text;
+  return e;
+}
+function keep() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); }
+  catch (e) { said.textContent = "This browser isn't keeping your changes. Save before you close the page."; return; }
+  said.textContent = "";
+}
+function editor(s) {
+  const c = state[s.id] = tidy({ ...s.start, ...(kept[s.id] || {}), wx: s.start.wx, wy: s.start.wy });
+  const box = el("section"), frame = el("div", "frame"), img = el("img"), words = el("div", "words");
+  frame.tabIndex = 0;
+  frame.setAttribute("role", "group");
+  frame.setAttribute("aria-label", s.label + ". Arrow keys move the photo.");
+  img.src = s.src;
+  img.alt = "";
+  s.lines.forEach(([cls, text]) => words.append(el("div", cls, text)));
+  frame.append(img, words);
+  const tools = el("div", "tools");
+  function slider(name, min, max, field) {
+    const id = s.id + "-" + field, l = el("label", "", name), r = el("input");
+    l.htmlFor = r.id = id;
+    r.type = "range"; r.min = min; r.max = max; r.step = 0.01;
+    r.addEventListener("input", () => {
+      if (field === "scale") {
+        const cx = c.x + 0.5 / c.scale, cy = c.y + 0.5 / c.scale;
+        c.scale = +r.value;
+        c.x = cx - 0.5 / c.scale;
+        c.y = cy - 0.5 / c.scale;
+      } else c[field] = +r.value;
+      draw(); keep();
+    });
+    tools.append(l, r);
+    return r;
+  }
+  const zoom = slider("Zoom", 1, 3, "scale"), light = slider("Brightness", 0.1, 1, "dim");
+  const reset = el("button", "", "Start over");
+  let undo = null;
+  reset.type = "button";
+  reset.addEventListener("click", () => {
+    const back = undo;
+    undo = back ? null : { ...c };
+    Object.assign(c, back || s.start);
+    draw(); keep();
+    reset.textContent = undo ? "Undo" : "Start over";
+  });
+  tools.append(reset);
+  function draw() {
+    tidy(c);
+    img.style.transform = `scale(${c.scale}) translate(${-100 * c.x}%,${-100 * c.y}%)`;
+    img.style.filter = `brightness(${c.dim})`;
+    words.style.transform = `translate(calc(-50% + ${100 * c.wx}cqw),calc(-50% + ${66.65 * c.wy}cqw))`;
+    zoom.value = c.scale;
+    light.value = c.dim;
+  }
+  function touched() { undo = null; reset.textContent = "Start over"; }
+  tools.addEventListener("input", touched);
+  let last = null;
+  frame.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    last = { x: e.clientX, y: e.clientY };
+    frame.setPointerCapture(e.pointerId);
+    frame.classList.add("moving");
+  });
+  frame.addEventListener("pointermove", (e) => {
+    if (!last) return;
+    const dx = (e.clientX - last.x) / frame.clientWidth, dy = (e.clientY - last.y) / frame.clientHeight;
+    c.x -= dx / c.scale; c.y -= dy / c.scale;
+    last.x = e.clientX; last.y = e.clientY;
+    draw(); touched();
+  });
+  frame.addEventListener("lostpointercapture", () => { last = null; frame.classList.remove("moving"); keep(); });
+  frame.addEventListener("keydown", (e) => {
+    const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (!d) return;
+    e.preventDefault();
+    c.x -= d[0] * 0.01 / c.scale; c.y -= d[1] * 0.01 / c.scale;
+    draw(); touched(); keep();
+  });
+  draw();
+  box.append(frame, tools);
+  return box;
+}
+const main = document.getElementById("main");
+let post = "", row = null;
+slides.forEach((s) => {
+  if (s.post !== post) {
+    post = s.post;
+    row = el("div", "row");
+    main.append(el("h2", "", post), row);
+  }
+  row.append(editor(s));
+});
+document.getElementById("save").addEventListener("click", () => {
+  const a = el("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 1)], { type: "application/json" }));
+  a.download = "year-end-crops.json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  said.textContent = "Saving to Downloads. Now tell Claude you're done.";
+});
+</script>
+</body>
+</html>

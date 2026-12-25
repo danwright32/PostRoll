@@ -1,0 +1,346 @@
+from __future__ import annotations
+
+import json
+
+import pytest
+from PIL import Image
+
+from postroll.year_end import captions, crops, plan, reel, slides
+from postroll.year_end.__main__ import main
+
+
+def event(name, *, org="", venue="Harbor Hall", handles="", photo=None, tags=(), year=2031):
+    days = {"monday": {"photoTags": {photo: list(tags)} if photo else {}, "photoPaths": []}}
+    return {"name": name, "org": org, "venue": venue, "eventHandles": handles, "date": (year - 2001) * 31_556_952.0 + 86400 * 90, "days": days,
+            "ocrResult": {"performers": []}, "weekResult": {"monday": {"caption": f"{name} with @harborchoir"}}}
+
+
+@pytest.fixture
+def year(tmp_path, monkeypatch):
+    monkeypatch.setenv("POSTROLL_DATA_DIR", str(tmp_path / "data"))
+    photos = tmp_path / "favorites"
+    photos.mkdir()
+    names = [f"Show {n} (Harbor Hall)-{n}.jpg" for n in range(1, 13)]
+    for n, name in enumerate(names):
+        Image.new("RGB", (300, 200), (20 * n, 90, 120)).save(photos / name)
+    home = tmp_path / "data" / "year-end"
+    (home / "2031").mkdir(parents=True)
+    (home / "do-not-show.json").write_text(json.dumps(["Quiet Quartet"]))
+    (tmp_path / "data" / "events.json").write_text(json.dumps([event("Show 1", handles="@harborchoir")]))
+    (tmp_path / "data" / "accounts.json").write_text(json.dumps({"records": []}))
+    rows = [{"photo": n, "show": f"Show {i} at Harbor Hall", "tags": ["harborchoir"], "alt": "A choir sings."} for i, n in enumerate(names, 1)]
+    rows.insert(0, {"number": "12", "label": "performances", "photo": names[0], "alt": "White text reading 12 performances."})
+    rows.append({"thanks": "Thank you to everyone who came", "photo": names[-1], "alt": "White text reading Thank you."})
+    data = {"year": 2031, "photos": str(photos), "output": str(tmp_path / "year end"), "handleSources": {},
+            "posts": [{"opening": "Here is the year with @harborchoir.", "hashtags": ["#dwphotony"], "location": "New York, New York",
+                       "collaborators": ["harborchoir"], "coverAlt": "A grid of photos reading 2031.", "slides": rows}]}
+    path = home / "2031" / "plan.json"
+    path.write_text(json.dumps(data))
+    box = {s["id"]: {"scale": 1.5, "x": 0.1, "y": 0.1, "dim": 0.4, "wx": 0, "wy": 0} for s in crops.word_slides(plan.load(2031))}
+    (home / "2031" / "crops.json").write_text(json.dumps(box))
+
+    def change(edit):
+        edit(data)
+        path.write_text(json.dumps(data))
+        return plan.load(2031)
+
+    change.data, change.out, change.photos, change.home = data, tmp_path / "year end", photos, home
+    return change
+
+
+def problems(year, edit):
+    return captions.problems(year(edit))
+
+
+def test_the_cover_is_slide_one_and_every_caption_number_follows_it(year):
+    text = captions.caption(year(lambda d: None).posts[0])
+    assert "\n3. Show 1 at Harbor Hall\n" in text
+    assert "\n14. Show 12 at Harbor Hall\n" in text
+    assert "\n1. " not in text and "\n2. " not in text
+
+
+def test_a_good_plan_has_no_problems(year):
+    assert problems(year, lambda d: None) == []
+
+
+@pytest.mark.parametrize("edit, said", [
+    (lambda p: p["slides"].extend(p["slides"][1:8]), "22 slides"),
+    (lambda p: p.update(hashtags=[f"#t{n}" for n in range(6)]), "6 hashtags"),
+    (lambda p: p.update(opening="x" * 2200), "characters"),
+    (lambda p: p.update(opening=" ".join(f"@a{n}" for n in range(21))), "21 mentions"),
+    (lambda p: p["slides"][1].update(tags=[f"a{n}" for n in range(21)]), "tagged accounts"),
+    (lambda p: p.update(collaborators=[f"a{n}" for n in range(6)]), "6 collaborators"),
+    (lambda p: p.update(collaborators=["somebodyelse"]), "@somebodyelse is a collaborator but is not tagged"),
+    (lambda p: p["slides"][1].update(show="@harborchoir at Harbor Hall"), "@harborchoir is mentioned twice"),
+    (lambda p: p["slides"][1].update(tags=["neverseen"]), "@neverseen"),
+    (lambda p: p["slides"][1].update(tags=["not a handle"]), "not a handle"),
+    (lambda p: p["slides"][2].update(alt=""), "slide 4 has no alt text"),
+    (lambda p: p["slides"][2].update(show=""), "slide 4 has no caption line"),
+    (lambda p: p.update(coverAlt=""), "slide 1 has no alt text"),
+    (lambda p: p["slides"][2].update(show="A Quiet-Quartet evening"), "Quiet Quartet"),
+    (lambda p: p["slides"][2].update(tags=["quiet.quartet"]), "Quiet Quartet"),
+    (lambda p: p.update(opening="I took 40,000 photos."), "photos taken"),
+    (lambda p: p.update(opening="A year \u2014 done."), "dash"),
+])
+def test_each_rule_is_refused_by_name(year, edit, said):
+    found = problems(year, lambda d: edit(d["posts"][0]))
+    assert any(said in p for p in found), found
+
+
+def test_a_do_not_show_client_is_caught_when_only_postroll_names_them(year):
+    def edit(d):
+        d["posts"][0]["slides"][2]["fromPostRoll"] = {"org": "The Quiet Quartet", "handles": []}
+    assert any("Quiet Quartet is on the do-not-show list" in p for p in problems(year, edit))
+
+
+def test_twenty_repeats_of_one_account_count_once(year):
+    assert not any("tagged accounts" in p for p in problems(year, lambda d: None))
+
+
+def test_a_handle_postroll_does_not_know_passes_once_its_source_is_written_down(year):
+    def edit(d):
+        d["posts"][0]["slides"][1]["tags"] = ["neverseen"]
+        d["handleSources"]["neverseen"] = "linked from the group's own site"
+    assert problems(year, edit) == []
+
+
+def test_no_do_not_show_list_is_a_refusal_not_an_empty_list(year):
+    (year.home / "do-not-show.json").unlink()
+    with pytest.raises(plan.PlanError, match="do-not-show"):
+        problems(year, lambda d: None)
+
+
+def test_a_photo_that_is_not_there_is_named(year):
+    with pytest.raises(plan.PlanError, match="gone.jpg"):
+        year(lambda d: d["posts"][0]["slides"][1].update(photo="gone.jpg"))
+
+
+def test_one_photo_used_on_two_photo_slides_is_named(year):
+    found = problems(year, lambda d: d["posts"][0]["slides"][1].update(photo="Show 2 (Harbor Hall)-2.jpg"))
+    assert any("used twice" in p for p in found)
+
+
+def test_the_finished_folder_is_the_whole_post_in_upload_order(year):
+    assert main(["finish", "--year", "2031"]) == 0
+    names = sorted(p.name for p in (year.out / "Post 1").iterdir())
+    assert names[0] == "01 2031 cover.jpg"
+    assert names[1] == "02 12 performances.jpg"
+    assert names[2] == "03 Show 1 (Harbor Hall)-1.jpg"
+    assert names[-1] == "15 Thank you.jpg"
+    assert sorted(p.name for p in year.out.iterdir()) == ["Captions.txt", "Post 1"]
+    assert (year.out / "Post 1" / names[2]).read_bytes() == (year.photos / "Show 1 (Harbor Hall)-1.jpg").read_bytes()
+    text = (year.out / "Captions.txt").read_text()
+    assert "3: harborchoir" in text and "15: White text reading Thank you." in text
+
+
+def test_finishing_again_after_a_reorder_leaves_no_old_slide_behind(year):
+    main(["finish", "--year", "2031"])
+    year(lambda d: d["posts"][0]["slides"].pop(5))
+    assert main(["finish", "--year", "2031"]) == 0
+    assert len(list((year.out / "Post 1").iterdir())) == 14
+
+
+@pytest.mark.parametrize("touch", ["added", "changed"])
+def test_a_file_dan_added_or_changed_is_never_written_over(year, touch, capsys):
+    main(["finish", "--year", "2031"])
+    target = year.out / "Post 1" / ("mine.jpg" if touch == "added" else "01 2031 cover.jpg")
+    target.write_bytes(b"his")
+    assert main(["finish", "--year", "2031"]) == 1
+    assert target.read_bytes() == b"his"
+    assert target.name in capsys.readouterr().err
+
+
+def test_a_folder_of_his_own_exports_is_never_written_into(year, capsys):
+    (year.out / "Post 1").mkdir(parents=True)
+    (year.out / "Post 1" / "Export-1.jpg").write_bytes(b"his")
+    assert main(["finish", "--year", "2031"]) == 1
+    assert [p.name for p in (year.out / "Post 1").iterdir()] == ["Export-1.jpg"]
+
+
+def test_nothing_is_written_while_a_rule_is_broken(year, capsys):
+    year(lambda d: d["posts"][0]["slides"][1].update(alt=""))
+    assert main(["finish", "--year", "2031"]) == 1
+    assert not year.out.exists()
+    assert "slide 3 has no alt text" in capsys.readouterr().err
+
+
+def test_a_word_slide_with_no_crop_is_refused(year, capsys):
+    (year.home / "2031" / "crops.json").write_text("{}")
+    assert main(["finish", "--year", "2031"]) == 1
+    assert "12 performances" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("count", range(8, 17))
+def test_every_photo_has_a_place_on_the_cover(count):
+    cells = slides.cover_cells(count)
+    assert len(cells) == count + 1
+    x0, y0 = min(c[0] for c in cells), min(c[1] for c in cells)
+    x1, y1 = max(c[0] + c[2] for c in cells), max(c[1] + c[3] for c in cells)
+    assert (x0, y0, x1, y1) == (0, 0, 2000, 1333)
+    for i, a in enumerate(cells):
+        for b in cells[i + 1:]:
+            assert a[0] + a[2] <= b[0] or b[0] + b[2] <= a[0] or a[1] + a[3] <= b[1] or b[1] + b[3] <= a[1]
+
+
+def test_this_years_settled_cover_rows_are_kept():
+    assert slides.cover_rows(14) == [4, "year", 4, 4]
+    assert slides.cover_rows(15) == [4, "year", 4, 5]
+
+
+def test_drawn_slides_are_the_size_of_the_photos_he_exports(year):
+    main(["finish", "--year", "2031"])
+    for name in ("01 2031 cover.jpg", "02 12 performances.jpg", "15 Thank you.jpg"):
+        assert Image.open(year.out / "Post 1" / name).size == (2000, 1333)
+
+
+def test_the_words_are_drawn_in_white_over_a_darkened_photo(tmp_path):
+    src = tmp_path / "a.jpg"
+    Image.new("RGB", (2000, 1333), (200, 200, 200)).save(src)
+    crop = {"scale": 1.0, "x": 0, "y": 0, "dim": 0.5, "wx": 0, "wy": 0}
+    im = slides.words(src, crop, number="44", label="performances")
+    assert max(abs(v - 100) for v in im.getpixel((5, 5))) <= 2
+    white = [(x, y) for x in range(0, 2000, 5) for y in range(0, 1333, 5) if min(im.getpixel((x, y))) > 240]
+    middle = sum(x for x, _ in white) / len(white)
+    assert abs(middle - 1000) < 25
+
+
+def test_a_long_thank_you_is_wrapped_into_even_lines():
+    lines = slides.balanced("Thank you to every artist and client who had me there this year", slides.font("title", 128), 1652)
+    widths = [slides.font("title", 128).getlength(line) for line in lines]
+    assert len(lines) == 3 and max(widths) <= 1652 and min(widths) > 0.6 * max(widths)
+
+
+def test_photos_with_different_color_profiles_are_refused_for_the_cover(tmp_path):
+    a, b = tmp_path / "a.jpg", tmp_path / "b.jpg"
+    Image.new("RGB", (300, 200)).save(a, icc_profile=b"one")
+    Image.new("RGB", (300, 200)).save(b, icc_profile=b"two")
+    with pytest.raises(plan.PlanError, match="b.jpg"):
+        slides.shared_profile([a, b])
+
+
+def test_an_upright_photo_is_named(year):
+    Image.new("RGB", (200, 300)).save(year.photos / "Show 2 (Harbor Hall)-2.jpg")
+    assert any("Show 2" in p and "landscape" in p for p in problems(year, lambda d: None))
+
+
+def test_the_draft_fills_in_what_postroll_knows_and_names_what_is_missing(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("POSTROLL_DATA_DIR", str(tmp_path / "data"))
+    photos = tmp_path / "favorites"
+    photos.mkdir()
+    (tmp_path / "data").mkdir()
+    for name in ("Moon-Rise- A Cantata (Harbor Hall)-7.jpg", "Unknown Evening (Pier 9)-1.jpg"):
+        Image.new("RGB", (300, 200)).save(photos / name)
+    path = "file:///x/Moon-Rise-%20A%20Cantata%20(Harbor%20Hall)-7.jpg"
+    (tmp_path / "data" / "events.json").write_text(json.dumps([
+        event("Moon/Rise: A Cantata", org="Harbor Choir", handles="@harborchoir", photo=path, tags=["@soprano.one", "A Name"]),
+        event("Left Out Gala"), event("Last Year Gala", year=2030)]))
+    args = ["draft", "--year", "2031", "--photos", str(photos), "--output", str(tmp_path / "out")]
+    assert main(args) == 0
+    made = json.loads((tmp_path / "data" / "year-end" / "2031" / "plan.json").read_text())
+    rows = {r["photo"]: r for p in made["posts"] for r in p["slides"]}
+    moon = rows["Moon-Rise- A Cantata (Harbor Hall)-7.jpg"]
+    assert moon["tags"] == ["soprano.one"]
+    assert moon["show"] == "Moon/Rise: A Cantata at Harbor Hall"
+    assert moon["fromPostRoll"]["handles"] == ["harborchoir", "soprano.one"]
+    said = capsys.readouterr().out
+    assert "Unknown Evening" in said and "Left Out Gala" in said and "Last Year Gala" not in said
+    assert main(args) == 1
+
+
+def test_collaborators_are_ranked_and_an_unmeasured_account_is_not_called_zero(year, capsys):
+    record = {"handle": "harborchoir", "stats": {"followers": 1000, "likes": 40, "comments": 5}}
+    (year.home.parent / "accounts.json").write_text(json.dumps({"records": [record]}))
+    year(lambda d: d["posts"][0]["slides"][1].update(tags=["harborchoir", "quieter"]))
+    ranked = captions.collaborators(plan.load(2031).posts[0])
+    assert ranked[0].handle == "harborchoir" and ranked[0].interactions == 55
+    assert ranked[-1].handle == "quieter" and ranked[-1].interactions is None
+
+
+def test_the_crop_page_carries_every_word_slide_and_nothing_from_the_network(year):
+    assert main(["crops", "--year", "2031"]) == 0
+    page = (year.home / "2031" / "crops.html").read_text()
+    assert "12 performances" in page and "Thank you to everyone who came" in page
+    assert "http://" not in page and "https://" not in page
+    assert "/*" + "DATA" not in page
+
+
+def test_saved_crops_are_checked_before_they_are_kept(year, tmp_path, capsys):
+    saved = tmp_path / "year-end-crops.json"
+    saved.write_text(json.dumps({"12 performances": {"scale": 9, "x": 0, "y": 0, "dim": 1, "wx": 0, "wy": 0}}))
+    before = (year.home / "2031" / "crops.json").read_text()
+    assert main(["crops", "--year", "2031", "--use", str(saved)]) == 1
+    assert (year.home / "2031" / "crops.json").read_text() == before
+
+
+@pytest.fixture
+def with_reel(year, monkeypatch):
+    def edit(d):
+        for n, slide in enumerate(d["posts"][0]["slides"][1:-1]):
+            slide["date"] = f"2031-{12 - n:02d}-01"
+        d["reel"] = {"caption": "The year in order.", "hashtags": ["#dwphotony"], "location": "New York, New York",
+                     "collaborators": [], "tags": ["harborchoir"], "music": "A Song, Somebody", "seconds": 4}
+    year(edit)
+
+    def write(photos, audio, output, **kwargs):
+        with open(output, "wb") as f:
+            f.write("\n".join(photos).encode())
+    monkeypatch.setattr("postroll.media.generate_reel_scroll.generate_reel_scroll", write)
+    return year
+
+
+def test_the_reel_runs_in_date_order_and_lands_in_the_next_folder(with_reel):
+    assert main(["reel", "--year", "2031"]) == 0
+    assert main(["finish", "--year", "2031"]) == 0
+    made = with_reel.out / "Post 2" / "2031 reel, no music.mp4"
+    order = [line.rsplit("-", 1)[1] for line in made.read_text().splitlines()]
+    assert order == [f"{n}.jpg" for n in range(12, 0, -1)]
+    day = captions.sheet(plan.load(2031)).partition("=== DAY 2, REEL (folder Post 2) ===\n")[2]
+    assert day.startswith("The year in order.\n\n#dwphotony")
+    assert day.endswith("A Song, Somebody\n")
+
+
+def test_a_reel_made_before_the_plan_changed_is_refused(with_reel, capsys):
+    main(["reel", "--year", "2031"])
+    with_reel(lambda d: d["posts"][0]["slides"].pop(5))
+    assert main(["finish", "--year", "2031"]) == 1
+    assert "reel" in capsys.readouterr().err
+    assert not with_reel.out.exists()
+
+
+def test_a_photo_with_no_date_is_named_when_there_is_a_reel(with_reel):
+    found = problems(with_reel, lambda d: d["posts"][0]["slides"][3].update(date=""))
+    assert any("slide 5 has no date" in p for p in found)
+
+
+def test_the_reel_is_held_to_the_same_rules(with_reel):
+    found = problems(with_reel, lambda d: d["reel"].update(caption="A Quiet Quartet year", tags=[f"a{n}" for n in range(21)]))
+    assert any("The reel: 21 tagged accounts" in p for p in found)
+    assert any("The reel: Quiet Quartet is on the do-not-show list" in p for p in found)
+
+
+def test_a_memorial_darkens_the_top_and_leaves_the_rest_of_the_photo(tmp_path):
+    src = tmp_path / "a.jpg"
+    Image.new("RGB", (2000, 1333), (200, 200, 200)).save(src)
+    im = slides.memorial(src, "Somebody Kind")
+    assert max(im.getpixel((5, 5))) < 45
+    assert min(im.getpixel((5, 800))) >= 198
+
+
+def test_the_review_page_shows_every_slide_from_the_files_it_drew(year):
+    assert main(["preview", "--year", "2031"]) == 0
+    home = year.home / "2031"
+    page = (home / "review.html").read_text()
+    for n in range(1, 16):
+        assert f"<b>{n}</b>" in page
+    assert len(list((home / "preview" / "Post 1").iterdir())) == 15
+    assert not year.out.exists()
+
+
+@pytest.mark.parametrize("text, refused", [
+    ("I shot 44 performances and delivered 10,254 photos.", False),
+    ("I delivered 10,254 photos.", False),
+    ("40,000 photos taken", True),
+    ("I shot over 9,000 frames", True),
+])
+def test_photos_delivered_can_be_said_and_photos_taken_cannot(text, refused):
+    assert bool(captions.PHOTOS_TAKEN.search(text)) is refused
