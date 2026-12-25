@@ -19,6 +19,8 @@ APPLE_EPOCH = 978_307_200
 EXIF_DETAILS, DATE_TAKEN = 0x8769, 0x9003
 MENTION = re.compile(r"@([A-Za-z0-9_.]+)")
 LEADING_NUMBER = re.compile(r"^\d\d ")
+PLAIN_LETTERS = str.maketrans({"\u00f8": "o", "\u0142": "l", "\u0111": "d", "\u00f0": "d", "\u0131": "i",
+                               "\u0127": "h", "\u00e6": "ae", "\u0153": "oe", "\u00fe": "th"})
 
 
 class PlanError(Exception):
@@ -120,7 +122,8 @@ def do_not_show() -> list[str]:
 
 
 def squash(text: str) -> str:
-    return "".join(c for c in unicodedata.normalize("NFKD", text).casefold() if c.isalnum())
+    plain = unicodedata.normalize("NFKD", text).casefold().translate(PLAIN_LETTERS)
+    return "".join(c for c in plain if c.isalnum())
 
 
 def handle(text: str) -> str:
@@ -167,7 +170,7 @@ def _read(raw: dict[str, Any]) -> Year:
         Reel(len(posts) + 1, reel["caption"], reel["hashtags"], reel["location"],
              [handle(c) for c in reel["collaborators"]], [handle(t) for t in reel["tags"]], reel.get("music", ""), reel.get("seconds", 20))
         if reel else None,
-        {k.lower(): v for k, v in raw["handleSources"].items() if v})
+        {handle(k): v for k, v in raw["handleSources"].items() if v})
 
 
 def events(year: int | None = None) -> list[dict[str, Any]]:
@@ -221,13 +224,17 @@ def matching_event(photo: Path, shows: list[dict[str, Any]]) -> dict[str, Any] |
     return loose[0] if len(loose) == 1 else None
 
 
+def _names_of(photo: Path) -> set[str]:
+    stem = unicodedata.normalize("NFC", photo.stem)
+    return {stem, LEADING_NUMBER.sub("", stem)}
+
+
 def tagged_on(photo: Path, event: dict[str, Any]) -> list[str]:
-    stem = LEADING_NUMBER.sub("", photo.stem)
-    for day in (event.get("days") or {}).values():
-        for path, tags in (day.get("photoTags") or {}).items():
-            if Path(unquote(path)).stem == stem:
-                return tags
-    return []
+    ours = _names_of(photo)
+    return list(dict.fromkeys(
+        tag for day in (event.get("days") or {}).values()
+        for path, tags in (day.get("photoTags") or {}).items() if ours & _names_of(Path(unquote(path)))
+        for tag in tags))
 
 
 def draft(year: int, photos: Path, output: Path) -> tuple[Path, list[str], list[str]]:

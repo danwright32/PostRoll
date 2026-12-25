@@ -57,6 +57,7 @@ def run(args: argparse.Namespace) -> int:
                 notes += ["quiet"] if c.interactions is not None and not c.lively else []
                 notes += ["estimated"] if c.estimated else []
                 notes += ["private"] if c.private else []
+                notes += ["declines more invites than they accept"] if c.declines else []
                 notes += ["never invite"] if c.never_invite else []
                 print(f"  {c.handle}: {score}, {', '.join(notes)}, slides {', '.join(map(str, c.slides))}")
     elif args.command == "reel":

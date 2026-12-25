@@ -444,7 +444,7 @@ def test_a_person_tagged_by_name_is_caught_by_the_do_not_show_list(drafted, tmp_
     assert any("Quiet Person is on the do-not-show list" in p for p in captions.problems(plan.load(2031)))
 
 
-@pytest.mark.parametrize("listed, written", [("Beyonce", "Beyonc\u00e9"), ("Beyonc\u00e9", "BEYONCE"), ("Beyonc\u00e9", "Beyonce\u0301"), ("\u5f35\u4e09", "\u5f35\u4e09")])
+@pytest.mark.parametrize("listed, written", [("Beyonce", "Beyonc\u00e9"), ("Beyonc\u00e9", "BEYONCE"), ("Beyonc\u00e9", "Beyonce\u0301"), ("Soren Lukasz", "S\u00f8ren \u0141ukasz"), ("\u00c6gir", "Aegir"), ("\u5f35\u4e09", "\u5f35\u4e09")])
 def test_the_do_not_show_list_ignores_accents_and_case(year, listed, written):
     (year.home / "do-not-show.json").write_text(json.dumps([listed]))
     found = problems(year, lambda d: d["posts"][0]["slides"][2].update(show=f"An evening with {written}"))
@@ -556,3 +556,50 @@ def test_collaborators_are_ranked_as_postroll_ranks_them(year):
     assert names == ["hides", "refused", "shut", "unclear"]
     assert ranked["hides"].estimated and ranked["refused"].estimated and not ranked["shut"].estimated
     assert ranked["unclear"].interactions is None
+
+
+@pytest.mark.parametrize("favorite, held", [
+    ("25 Years Gala-3.jpg", "25 Years Gala-3.jpg"),
+    ("Harbor Jazz-1.jpg", "04 Harbor Jazz-1.jpg"),
+    ("07 Harbor Jazz-1.jpg", "Harbor Jazz-1.jpg"),
+])
+def test_a_number_at_the_start_of_a_photo_name_does_not_hide_its_tags(tmp_path, favorite, held):
+    show = event("Gala", photo=f"file:///x/{held}", tags=["Quiet Person"])
+    assert plan.tagged_on(tmp_path / favorite, show) == ["Quiet Person"]
+
+
+def test_a_photo_on_two_days_keeps_the_tags_of_both(tmp_path):
+    show = {"days": {"monday": {"photoTags": {"file:///x/a-1.jpg": []}},
+                     "tuesday": {"photoTags": {"file:///x/a-1.jpg": ["@harborchoir"]}},
+                     "friday": {"photoTags": {"file:///x/a-1.jpg": ["@harborchoir", "Quiet Person"]}}}}
+    assert plan.tagged_on(tmp_path / "a-1.jpg", show) == ["@harborchoir", "Quiet Person"]
+
+
+def test_a_number_in_a_shows_name_is_not_a_hashtag(year):
+    tags = [f"#t{n}" for n in range(5)]
+    assert problems(year, lambda d: (d["posts"][0].update(hashtags=tags),
+                                     d["posts"][0]["slides"][2].update(show="Symphony #5"))) == []
+
+
+@pytest.mark.parametrize("key", ["@NeverSeen", "https://www.instagram.com/neverseen/"])
+def test_a_handle_source_counts_however_the_handle_is_written(year, key):
+    assert problems(year, lambda d: (d["posts"][0]["slides"][2].update(tags=["neverseen"]),
+                                     d.update(handleSources={key: "their website"}))) == []
+
+
+def test_the_review_page_shows_where_each_post_is_placed(with_reel):
+    with_reel(lambda d: (d["posts"][0].update(location="Harbor Hall, Pier 9"), d["reel"].update(location="Pier 12")))
+    main(["reel", "--year", "2031"])
+    assert main(["preview", "--year", "2031"]) == 0
+    page = (with_reel.home / "2031" / "review.html").read_text()
+    assert "Location: Harbor Hall, Pier 9" in page and "Location: Pier 12" in page
+
+
+def test_an_account_that_keeps_declining_ranks_below_one_that_does_not(year):
+    base = {"followers": 1000, "outcome": "measured", "likesSource": "measured"}
+    records = [{"handle": "declines", "stats": {**base, "likes": 900, "declinedInvites": 2, "acceptedInvites": 1}},
+               {"handle": "willing", "stats": {**base, "likes": 100, "declinedInvites": 1, "acceptedInvites": 1}}]
+    (year.home.parent / "accounts.json").write_text(json.dumps({"records": records}))
+    year(lambda d: d["posts"][0]["slides"][1].update(tags=["declines", "willing"]))
+    ranked = [c.handle for c in captions.collaborators(plan.load(2031).posts[0]) if c.interactions is not None]
+    assert ranked == ["willing", "declines"]

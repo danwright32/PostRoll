@@ -74,6 +74,7 @@ def preview(year: Year) -> Path:
     out = []
     for post in year.posts:
         out.append(f"<h2>Post {post.number}</h2><pre>{html.escape(captions.caption(post))}</pre>"
+                   f"<p>Location: {html.escape(post.location)}</p>"
                    f"<p>Collaborators: {html.escape(', '.join(post.collaborators))}</p><div class=grid>")
         for s in post.slides:
             src = html.escape(quote(f"preview/Post {post.number}/{s.filename}"), quote=True)
@@ -85,6 +86,7 @@ def preview(year: Year) -> Path:
     if year.reel:
         out.append(f"<h2>Post {year.reel.number}, reel</h2><pre>{html.escape(captions.reel_caption(year.reel))}</pre>"
                    f"<p>Tags: {html.escape(', '.join(year.reel.tags))}</p>"
+                   f"<p>Location: {html.escape(year.reel.location)}</p>"
                    f"<p>Collaborators: {html.escape(', '.join(year.reel.collaborators))}</p>"
                    f"<p>Music, added in Instagram: {html.escape(year.reel.music)}</p>"
                    '<video src="reel.mp4" controls muted playsinline></video>')

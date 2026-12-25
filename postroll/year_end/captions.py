@@ -24,6 +24,7 @@ TAKEN = r"(?:took|taken|shot|snapped|captured|clicked)"
 PHOTOS_TAKEN = re.compile(
     rf"(?i)\b{TAKEN}\b(?:(?!deliver)[^.\n]){{0,30}}?\b\d[\d,]*\+?\s+(?:\w+\s+){{0,2}}{PICTURES}\b"
     rf"|\b\d[\d,]*\+?\s+(?:\w+\s+){{0,2}}{PICTURES}\s+(?:I\s+|were\s+)?{TAKEN}\b")
+HASHTAG = re.compile(r"#(?!\d+\b)\w+")
 REFUSED = ("not_professional", "no_such_account")
 DASHES = re.compile("[\u2013\u2014]")
 
@@ -58,7 +59,7 @@ def _shared(name: str, text: str, tags: list[str], item: Post | Reel, everything
     named = mentions(text)
     found = [f"{name}: {count} {what}, and the limit is {limit}" for what, count, limit in (
         ("characters", len(text), CHARACTERS), ("mentions", len(named), MENTIONS),
-        ("hashtags", text.count("#"), HASHTAGS), ("tagged accounts", len(set(tags)), MAX_TAGS_PER_POST),
+        ("hashtags", len(HASHTAG.findall(text)), HASHTAGS), ("tagged accounts", len(set(tags)), MAX_TAGS_PER_POST),
         ("collaborators", len(item.collaborators), COLLABORATORS)) if count > limit]
     found += [f"{name}: {h} is not one hashtag" for h in item.hashtags if not re.fullmatch(r"#\w+", h)]
     found += [f"{name}: @{h} is mentioned twice" for h, n in Counter(named).items() if n > 1]
@@ -153,6 +154,7 @@ class Candidate:
     estimated: bool
     lively: bool
     private: bool
+    declines: bool
     never_invite: bool
 
 
@@ -179,6 +181,7 @@ def collaborators(post: Post) -> list[Candidate]:
         out.append(Candidate(
             handle, [s.number for s in post.slides if handle in s.tags], followers, interactions, estimated,
             interactions is not None and interactions / followers >= floor,
-            bool(stats.get("isPrivate")), bool(stats.get("neverInvite"))))
-    return sorted(out, key=lambda c: (c.never_invite, c.interactions is None, c.private, not c.lively,
-                                      -(c.interactions or 0), -(c.followers or 0), c.handle))
+            bool(stats.get("isPrivate")),
+            (stats.get("declinedInvites") or 0) > (stats.get("acceptedInvites") or 0), bool(stats.get("neverInvite"))))
+    return sorted(out, key=lambda c: (c.never_invite, c.interactions is None, c.private, c.declines,
+                                      not c.lively, -(c.interactions or 0), -(c.followers or 0), c.handle))
