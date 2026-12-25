@@ -14,7 +14,7 @@ from postroll.ai.collaborator_metric import load as measured_accounts
 from postroll.caption_blocks import MAX_TAGS_PER_POST, is_real_handle
 from postroll.data_root import data_root
 
-from .plan import MENTION, Post, Reel, Year, do_not_show, known_handles, read_json, squash
+from .plan import MENTION, Post, Reel, Year, do_not_show, events, known_handles, names_held, read_json, squash
 from .slides import FEWEST_COVER_PHOTOS
 
 SHAPE, SHAPE_SLACK = 1.5, 0.01
@@ -24,7 +24,6 @@ TAKEN = r"(?:took|taken|shot|snapped|captured|clicked)"
 PHOTOS_TAKEN = re.compile(
     rf"(?i)\b{TAKEN}\b(?:(?!deliver)[^.\n]){{0,30}}?\b\d[\d,]*\+?\s+(?:\w+\s+){{0,2}}{PICTURES}\b"
     rf"|\b\d[\d,]*\+?\s+(?:\w+\s+){{0,2}}{PICTURES}\s+(?:I\s+|were\s+)?{TAKEN}\b")
-HASHTAG = re.compile(r"#(?!\d+\b)\w+")
 REFUSED = ("not_professional", "no_such_account")
 DASHES = re.compile("[\u2013\u2014]")
 
@@ -59,7 +58,7 @@ def _shared(name: str, text: str, tags: list[str], item: Post | Reel, everything
     named = mentions(text)
     found = [f"{name}: {count} {what}, and the limit is {limit}" for what, count, limit in (
         ("characters", len(text), CHARACTERS), ("mentions", len(named), MENTIONS),
-        ("hashtags", len(HASHTAG.findall(text)), HASHTAGS), ("tagged accounts", len(set(tags)), MAX_TAGS_PER_POST),
+        ("hashtags", text.count("#"), HASHTAGS), ("tagged accounts", len(set(tags)), MAX_TAGS_PER_POST),
         ("collaborators", len(item.collaborators), COLLABORATORS)) if count > limit]
     found += [f"{name}: {h} is not one hashtag" for h in item.hashtags if not re.fullmatch(r"#\w+", h)]
     found += [f"{name}: @{h} is mentioned twice" for h, n in Counter(named).items() if n > 1]
@@ -83,15 +82,15 @@ def _shared(name: str, text: str, tags: list[str], item: Post | Reel, everything
 
 
 def problems(year: Year, *, alt_text: bool = True) -> list[str]:
-    hidden = do_not_show()
+    hidden, shows = do_not_show(), events(year.year)
     known = known_handles() | set(account_records()) | set(year.handle_sources)
     found: list[str] = []
     seen: dict[Path, str] = {}
     for post in year.posts:
         name = f"Post {post.number}"
         found += _shared(name, caption(post), post.tags, post, _post_text(post), known, hidden,
-                         [name for s in post.slides for name in
-                          (*s.presenter, s.photo.stem if s.photo else "")])
+                         [name for s in post.slides if s.photo for name in
+                          (*s.presenter, s.photo.stem, *names_held(s.photo, shows))])
         if not post.opening:
             found.append(f"{name}: has no opening")
         if len(post.slides) > SLIDES:

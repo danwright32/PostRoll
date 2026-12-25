@@ -210,23 +210,25 @@ def day_taken(photo: Path) -> str:
     return "-".join(found.groups()) if found else ""
 
 
-def matching_event(photo: Path, shows: list[dict[str, Any]]) -> dict[str, Any] | None:
-    name, taken = squash(LEADING_NUMBER.sub("", photo.stem).split(" (")[0]), day_taken(photo)
-    titled = [(squash(e.get("name") or ""), e) for e in shows]
-    same_day = [e for title, e in titled if title and event_day(e) == taken and (title in name or name in title)]
-    exact = [e for title, e in titled if title == name]
-    if exact:
-        dated = [e for e in exact if e in same_day] or exact
-        return dated[0] if len(dated) == 1 else None
-    if taken:
-        return same_day[0] if len(same_day) == 1 else None
-    loose = [e for title, e in titled if title and (title in name or name in title)]
-    return loose[0] if len(loose) == 1 else None
-
-
 def _names_of(photo: Path) -> set[str]:
     stem = unicodedata.normalize("NFC", photo.stem)
     return {stem, LEADING_NUMBER.sub("", stem)}
+
+
+def possible_events(photo: Path, shows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    names, taken = {squash(n.split(" (")[0]) for n in _names_of(photo)}, day_taken(photo)
+    titled = [(squash(e.get("name") or ""), e) for e in shows]
+    near = [e for title, e in titled if title and any(title in name or name in title for name in names)]
+    same_day = [e for e in near if event_day(e) == taken]
+    exact = [e for title, e in titled if title and title in names]
+    if exact:
+        return [e for e in exact if e in same_day] or exact
+    return same_day if taken else near
+
+
+def matching_event(photo: Path, shows: list[dict[str, Any]]) -> dict[str, Any] | None:
+    found = possible_events(photo, shows)
+    return found[0] if len(found) == 1 else None
 
 
 def tagged_on(photo: Path, event: dict[str, Any]) -> list[str]:
@@ -235,6 +237,15 @@ def tagged_on(photo: Path, event: dict[str, Any]) -> list[str]:
         tag for day in (event.get("days") or {}).values()
         for path, tags in (day.get("photoTags") or {}).items() if ours & _names_of(Path(unquote(path)))
         for tag in tags))
+
+
+def names_held(photo: Path, shows: list[dict[str, Any]]) -> list[str]:
+    possible, out = possible_events(photo, shows), []
+    for event in shows:
+        tagged = tagged_on(photo, event)
+        if tagged or event in possible:
+            out += [event.get("name") or "", event.get("org") or "", *event_handles(event), *tagged]
+    return out
 
 
 def draft(year: int, photos: Path, output: Path) -> tuple[Path, list[str], list[str]]:

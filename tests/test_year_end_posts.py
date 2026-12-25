@@ -96,7 +96,10 @@ def test_a_do_not_show_client_is_caught_when_only_postroll_names_them(year):
 
 
 def test_twenty_repeats_of_one_account_count_once(year):
-    assert not any("tagged accounts" in p for p in problems(year, lambda d: None))
+    def edit(d):
+        for s in d["posts"][0]["slides"][1:-1]:
+            s["tags"] = ["harborchoir", "HarborChoir"]
+    assert problems(year, edit) == []
 
 
 def test_a_handle_postroll_does_not_know_passes_once_its_source_is_written_down(year):
@@ -577,10 +580,11 @@ def test_a_photo_on_two_days_keeps_the_tags_of_both(tmp_path):
     assert plan.tagged_on(tmp_path / "a-1.jpg", show) == ["@harborchoir", "Quiet Person"]
 
 
-def test_a_number_in_a_shows_name_is_not_a_hashtag(year):
+def test_a_number_sign_in_a_shows_name_counts_as_a_hashtag(year):
     tags = [f"#t{n}" for n in range(5)]
-    assert problems(year, lambda d: (d["posts"][0].update(hashtags=tags),
-                                     d["posts"][0]["slides"][2].update(show="Symphony #5"))) == []
+    found = problems(year, lambda d: (d["posts"][0].update(hashtags=tags),
+                                      d["posts"][0]["slides"][2].update(show="Symphony #5")))
+    assert any("6 hashtags" in p for p in found)
 
 
 @pytest.mark.parametrize("key", ["@NeverSeen", "https://www.instagram.com/neverseen/"])
@@ -669,13 +673,15 @@ def test_start_over_can_be_undone_until_the_photo_is_moved_again(crop_page):
 
 
 def test_unsaved_changes_come_back_when_the_page_is_opened_again(crop_page):
-    kept = crop_page(["slide", 0, "dim", 0.7])["kept"]
-    assert crop_page(stored=json.dumps(kept))["photos"][0]["filter"] == "brightness(0.7)"
+    first = crop_page(["slide", 0, "dim", 0.7])
+    kept = first["kept"]
+    assert kept[FIRST]["dim"] == 0.7
+    assert crop_page(stored=first["storage"])["photos"][0]["filter"] == "brightness(0.7)"
 
 
 @pytest.mark.parametrize("stored", ["not json", "null", None])
 def test_damaged_or_missing_changes_leave_the_starting_crop(crop_page, stored):
-    assert crop_page(stored=stored)["photos"][0]["filter"] == "brightness(0.4)"
+    assert crop_page(stored={"year-end-crops-2031": stored})["photos"][0]["filter"] == "brightness(0.4)"
 
 
 def test_a_browser_that_keeps_nothing_says_so_and_can_still_save(crop_page):
@@ -692,3 +698,41 @@ def test_what_the_page_saves_is_what_the_crops_command_takes(crop_page, year, tm
     saved.write_text(seen["downloads"][0]["text"])
     assert main(["crops", "--year", "2031", "--use", str(saved)]) == 0
     assert json.loads((year.home / "2031" / "crops.json").read_text()) == seen["kept"]
+
+
+@pytest.mark.parametrize("held", [
+    event("Show 2", org="The Quiet Quartet"),
+    event("Show 2", handles="@quietquartet"),
+    event("Show 2 Reprise", photo="file:///x/Show 2 (Harbor Hall)-2.jpg", tags=["Quiet Quartet"]),
+    event("Another Night", photo="file:///x/Show 2 (Harbor Hall)-2.jpg", tags=["Quiet Quartet"]),
+])
+def test_postroll_is_asked_about_every_photo_whenever_the_plan_is_checked(year, held):
+    (year.home.parent / "events.json").write_text(json.dumps([event("Show 1", handles="@harborchoir"), held]))
+    said = [p for p in problems(year, lambda d: None) if "do-not-show" in p]
+    assert said == ["Post 1: Quiet Quartet is on the do-not-show list"]
+
+
+def test_a_number_drawn_over_a_photo_no_slide_shows_is_asked_about_too(year):
+    held = event("Show 2", photo="file:///x/Show 2 (Harbor Hall)-2.jpg", tags=["Quiet Quartet"])
+    (year.home.parent / "events.json").write_text(json.dumps([event("Show 1", handles="@harborchoir"), held]))
+
+    def edit(d):
+        rows = d["posts"][0]["slides"]
+        rows[0]["photo"] = rows.pop(2)["photo"]
+    assert any("do-not-show" in p for p in problems(year, edit))
+
+
+def test_a_photo_that_could_be_from_either_of_two_shows_is_held_to_both(year):
+    shows = [event("Show 1", handles="@harborchoir"), event("Show 2", org="Pier Band"), event("Show 2", org="Quiet Quartet")]
+    (year.home.parent / "events.json").write_text(json.dumps(shows))
+    assert any("do-not-show" in p for p in problems(year, lambda d: None))
+
+
+def test_a_show_whose_name_starts_with_a_number_is_matched_by_name(drafted):
+    rows = drafted({"25 Years Gala (Pier 9)-1.jpg": "2031-05-12"}, [event("25 Years Gala")])
+    assert rows[0]["show"] == "25 Years Gala at Harbor Hall"
+
+
+def test_a_year_in_the_hashtags_is_counted(year):
+    tags = [*(f"#t{n}" for n in range(5)), "#2031"]
+    assert any("6 hashtags" in p for p in problems(year, lambda d: d["posts"][0].update(hashtags=tags)))

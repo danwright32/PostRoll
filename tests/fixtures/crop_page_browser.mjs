@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 const page = readFileSync(process.argv[2], "utf8");
-const { stored = null, storage = "works", steps = [] } = JSON.parse(process.argv[3]);
+const { stored = {}, storage = "works", steps = [] } = JSON.parse(process.argv[3]);
 
 class Element {
   constructor(tag) {
@@ -20,14 +20,14 @@ class Element {
   all(test) { return [...(test(this) ? [this] : []), ...this.children.flatMap((c) => c.all(test))]; }
 }
 
-const downloads = [], box = { value: stored };
+const downloads = [], box = { ...stored };
 const ids = Object.fromEntries(["data", "said", "save", "main"].map((id) => [id, new Element("div")]));
 ids.data.textContent = page.match(/<script id="data"[^>]*>([\s\S]*?)<\/script>/)[1];
 const refuse = () => { throw new Error("storage is off"); };
 const browser = {
   document: { getElementById: (id) => ids[id], createElement: (tag) => new Element(tag) },
   localStorage: storage === "off" ? { getItem: refuse, setItem: refuse }
-    : { getItem: () => box.value, setItem: (_, value) => { box.value = value; } },
+    : { getItem: (key) => box[key] ?? null, setItem: (key, value) => { box[key] = value; } },
   URL: { createObjectURL: (blob) => blob, revokeObjectURL() {} },
   Blob,
   setTimeout() {},
@@ -59,7 +59,8 @@ steps.forEach(([name, ...rest]) => act[name](...rest));
 
 console.log(JSON.stringify({
   said: ids.said.textContent,
-  kept: box.value && box.value.startsWith("{") ? JSON.parse(box.value) : null,
+  storage: box,
+  kept: Object.keys(stored).length || !Object.keys(box).length ? null : JSON.parse(Object.values(box)[0]),
   headings: ids.main.all((e) => e.tag === "h2").map((e) => e.textContent),
   resets: ids.main.all((e) => e.tag === "button").map((e) => e.textContent),
   photos: ids.main.all((e) => e.tag === "img").map((e) => e.style),
