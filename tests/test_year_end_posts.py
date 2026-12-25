@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -603,3 +605,90 @@ def test_an_account_that_keeps_declining_ranks_below_one_that_does_not(year):
     year(lambda d: d["posts"][0]["slides"][1].update(tags=["declines", "willing"]))
     ranked = [c.handle for c in captions.collaborators(plan.load(2031).posts[0]) if c.interactions is not None]
     assert ranked == ["willing", "declines"]
+
+
+BROWSER = Path(__file__).parent / "fixtures" / "crop_page_browser.mjs"
+FIRST = "12 performances"
+
+
+@pytest.fixture
+def crop_page(year):
+    main(["crops", "--year", "2031"])
+    page = year.home / "2031" / "crops.html"
+
+    def use(*steps, **browser):
+        ran = subprocess.run(["node", str(BROWSER), str(page), json.dumps({"steps": steps, **browser})],
+                             capture_output=True, text=True, timeout=30)
+        assert ran.returncode == 0, ran.stderr[-2000:]
+        return json.loads(ran.stdout)
+    return use
+
+
+def test_dragging_a_photo_moves_it_with_the_pointer(crop_page):
+    crop = crop_page(["drag", 0, 60, -40])["kept"][FIRST]
+    assert crop["x"] == pytest.approx(0.1 - 0.1 / 1.5) and crop["y"] == pytest.approx(0.1 + 0.1 / 1.5)
+
+
+def test_a_photo_cannot_be_dragged_past_its_edge(crop_page):
+    crop = crop_page(["drag", 0, -9000, -9000])["kept"][FIRST]
+    assert crop["x"] == crop["y"] == pytest.approx(1 - 1 / 1.5)
+    crop = crop_page(["drag", 0, 9000, 9000])["kept"][FIRST]
+    assert crop["x"] == crop["y"] == 0
+
+
+def test_only_the_main_button_drags(crop_page):
+    still = crop_page()["photos"][0]
+    assert crop_page(["rightDrag", 0, 60, 60])["photos"][0] == still
+    assert crop_page(["drag", 0, 60, 60])["photos"][0] != still
+
+
+def test_the_arrow_keys_move_a_photo_and_other_keys_do_not(crop_page):
+    crop = crop_page(["key", 0, "ArrowLeft"], ["key", 0, "ArrowDown"])["kept"][FIRST]
+    assert crop["x"] == pytest.approx(0.1 + 0.01 / 1.5) and crop["y"] == pytest.approx(0.1 - 0.01 / 1.5)
+    assert crop_page(["key", 0, "Enter"])["kept"] is None
+
+
+def test_zooming_keeps_the_middle_of_the_photo_in_the_middle(crop_page):
+    crop = crop_page(["slide", 0, "scale", 2])["kept"][FIRST]
+    assert crop["scale"] == 2
+    assert crop["x"] + 0.5 / 2 == pytest.approx(0.1 + 0.5 / 1.5)
+
+
+def test_the_brightness_slider_dims_only_its_own_photo(crop_page):
+    seen = crop_page(["slide", 0, "dim", 0.7])
+    assert seen["photos"][0]["filter"] == "brightness(0.7)" and seen["photos"][1]["filter"] == "brightness(0.4)"
+
+
+def test_start_over_can_be_undone_until_the_photo_is_moved_again(crop_page):
+    moved = ["slide", 0, "dim", 0.7]
+    seen = crop_page(moved, ["reset", 0])
+    assert seen["kept"][FIRST]["dim"] == 0.4 and seen["resets"][0] == "Undo"
+    seen = crop_page(moved, ["reset", 0], ["reset", 0])
+    assert seen["kept"][FIRST]["dim"] == 0.7 and seen["resets"][0] == "Start over"
+    assert crop_page(moved, ["reset", 0], ["key", 0, "ArrowLeft"])["resets"][0] == "Start over"
+
+
+def test_unsaved_changes_come_back_when_the_page_is_opened_again(crop_page):
+    kept = crop_page(["slide", 0, "dim", 0.7])["kept"]
+    assert crop_page(stored=json.dumps(kept))["photos"][0]["filter"] == "brightness(0.7)"
+
+
+@pytest.mark.parametrize("stored", ["not json", "null", None])
+def test_damaged_or_missing_changes_leave_the_starting_crop(crop_page, stored):
+    assert crop_page(stored=stored)["photos"][0]["filter"] == "brightness(0.4)"
+
+
+def test_a_browser_that_keeps_nothing_says_so_and_can_still_save(crop_page):
+    assert "isn't keeping your changes" in crop_page(["key", 0, "ArrowLeft"], storage="off")["said"]
+    seen = crop_page(["slide", 0, "dim", 0.7], ["save"], storage="off")
+    assert json.loads(seen["downloads"][0]["text"])[FIRST]["dim"] == 0.7
+
+
+def test_what_the_page_saves_is_what_the_crops_command_takes(crop_page, year, tmp_path):
+    seen = crop_page(["drag", 0, 60, -40], ["slide", 1, "scale", 3], ["save"])
+    assert seen["headings"] == ["Post 1"] and "Saving to Downloads" in seen["said"]
+    assert [d["name"] for d in seen["downloads"]] == ["year-end-crops.json"]
+    saved = tmp_path / "year-end-crops.json"
+    saved.write_text(seen["downloads"][0]["text"])
+    assert main(["crops", "--year", "2031", "--use", str(saved)]) == 0
+    assert json.loads((year.home / "2031" / "crops.json").read_text()) == seen["kept"]
