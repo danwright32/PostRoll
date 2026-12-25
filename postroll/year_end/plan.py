@@ -40,7 +40,6 @@ class Slide:
     thanks: str = ""
     memorial: str = ""
     date: str = ""
-    presenter: list[str] = field(default_factory=list)
 
     @property
     def filename(self) -> str:
@@ -155,13 +154,11 @@ def _read(raw: dict[str, Any]) -> Year:
             photo = base / s["photo"]
             if not photo.is_file():
                 raise PlanError(f"Post {n}: the photo {s['photo']} is not in {base}")
-            known = s.get("fromPostRoll", {})
             kind = "number" if "number" in s else "thanks" if "thanks" in s else "photo"
             slides.append(Slide(
                 len(slides) + 1, kind, photo, show=s.get("show", ""), tags=[handle(t) for t in s.get("tags", [])],
                 alt=s.get("alt", ""), big=str(s.get("number", "")), label=s.get("label", ""),
-                thanks=s.get("thanks", ""), memorial=s.get("memorial", ""), date=s.get("date", ""),
-                presenter=[known.get("org", ""), *known.get("handles", []), *known.get("people", [])]))
+                thanks=s.get("thanks", ""), memorial=s.get("memorial", ""), date=s.get("date", "")))
         posts.append(Post(n, p["opening"], p["hashtags"], p["location"],
                           [handle(c) for c in p["collaborators"]], slides))
     reel = raw.get("reel")

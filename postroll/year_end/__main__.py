@@ -46,6 +46,9 @@ def run(args: argparse.Namespace) -> int:
     elif args.command == "check":
         found = captions.problems(year)
         print("\n".join(found) or "The plan breaks no rule.")
+        if unknown := captions.unknown_photos(year):
+            print("\nPostRoll holds no show for these, so make sure none is by somebody on the do-not-show list:\n"
+                  + "\n".join(unknown))
         return 1 if found else 0
     elif args.command == "collaborators":
         for post in year.posts:

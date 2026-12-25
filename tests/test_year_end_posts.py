@@ -89,10 +89,10 @@ def test_each_rule_is_refused_by_name(year, edit, said):
     assert any(said in p for p in found), found
 
 
-def test_a_do_not_show_client_is_caught_when_only_postroll_names_them(year):
+def test_a_show_corrected_in_postroll_is_not_held_to_the_name_the_draft_copied(year):
     def edit(d):
         d["posts"][0]["slides"][2]["fromPostRoll"] = {"org": "The Quiet Quartet", "handles": []}
-    assert any("Quiet Quartet is on the do-not-show list" in p for p in problems(year, edit))
+    assert problems(year, edit) == []
 
 
 def test_twenty_repeats_of_one_account_count_once(year):
@@ -757,3 +757,18 @@ def test_only_an_exact_name_on_its_own_day_clears_a_photo_of_other_shows(year, n
     (year.home.parent / "events.json").write_text(json.dumps([event("Show 1", handles="@harborchoir"), ours, theirs]))
     found = problems(year, lambda d: d["posts"][0]["slides"][2].update(photo="Harbor Jazz (Pier 9)-9.jpg"))
     assert any("do-not-show" in p for p in found) is caught
+
+
+def test_a_dated_photo_with_its_own_show_is_not_held_to_another_that_day(year):
+    ours, theirs = event("Harbor Jazz", org="Pier Band"), event("Something Else Entirely", org="Quiet Quartet")
+    save_taken(year.photos / "Harbor Jazz (Pier 9)-9.jpg", plan.event_day(ours))
+    (year.home.parent / "events.json").write_text(json.dumps([event("Show 1", handles="@harborchoir"), ours, theirs]))
+    assert problems(year, lambda d: d["posts"][0]["slides"][2].update(photo="Harbor Jazz (Pier 9)-9.jpg")) == []
+
+
+def test_the_check_names_every_photo_postroll_knows_nothing_about(year, capsys):
+    year(lambda d: None)
+    assert main(["check", "--year", "2031"]) == 0
+    said = capsys.readouterr().out
+    assert "Show 2 (Harbor Hall)-2.jpg" in said and "do-not-show list" in said
+    assert "Show 1 (Harbor Hall)-1.jpg" not in said

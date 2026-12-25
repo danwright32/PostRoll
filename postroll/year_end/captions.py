@@ -54,7 +54,7 @@ def _post_text(post: Post) -> list[str]:
 
 
 def _shared(name: str, text: str, tags: list[str], item: Post | Reel, everything: Iterable[str],
-            known: set[str], hidden: list[str], presenters: Iterable[str] = ()) -> list[str]:
+            known: set[str], hidden: list[str], files: Iterable[str] = ()) -> list[str]:
     named = mentions(text)
     found = [f"{name}: {count} {what}, and the limit is {limit}" for what, count, limit in (
         ("characters", len(text), CHARACTERS), ("mentions", len(named), MENTIONS),
@@ -71,7 +71,7 @@ def _shared(name: str, text: str, tags: list[str], item: Post | Reel, everything
                          "was found under handleSources")
     everything = list(everything)
     found += [f"{name}: {h} is on the do-not-show list" for h in hidden
-              if any(squash(h) in squash(text) for text in [*everything, *presenters])]
+              if any(squash(h) in squash(text) for text in [*everything, *files])]
     if any(PHOTOS_TAKEN.search(t) for t in everything):
         found.append(f"{name}: gives a number of photos taken, which is never shared")
     if any(DASHES.search(t) for t in everything):
@@ -89,8 +89,7 @@ def problems(year: Year, *, alt_text: bool = True) -> list[str]:
     for post in year.posts:
         name = f"Post {post.number}"
         found += _shared(name, caption(post), post.tags, post, _post_text(post), known, hidden,
-                         [name for s in post.slides if s.photo for name in
-                          (*s.presenter, s.photo.stem)])
+                         [s.photo.stem for s in post.slides if s.photo])
         if not post.opening:
             found.append(f"{name}: has no opening")
         if len(post.slides) > SLIDES:
@@ -128,6 +127,12 @@ def problems(year: Year, *, alt_text: bool = True) -> list[str]:
         if not year.reel.caption:
             found.append("The reel: has no caption")
     return found
+
+
+def unknown_photos(year: Year) -> list[str]:
+    shows = events(year.year)
+    photos = {s.photo for post in year.posts for s in post.slides if s.photo}
+    return sorted(p.name for p in photos if not shows_behind(p, shows))
 
 
 def sheet(year: Year) -> str:
