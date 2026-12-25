@@ -772,3 +772,19 @@ def test_the_check_names_every_photo_postroll_knows_nothing_about(year, capsys):
     said = capsys.readouterr().out
     assert "Show 2 (Harbor Hall)-2.jpg" in said and "do-not-show list" in said
     assert "Show 1 (Harbor Hall)-1.jpg" not in said
+
+
+def test_a_photo_whose_name_matches_no_show_is_named_even_when_another_show_was_that_day(year, capsys):
+    other = event("Something Else Entirely", org="Pier Band")
+    save_taken(year.photos / "Harbor Jazz (Pier 9)-9.jpg", plan.event_day(other))
+    (year.home.parent / "events.json").write_text(json.dumps([event("Show 1", handles="@harborchoir"), other]))
+    year(lambda d: d["posts"][0]["slides"][2].update(photo="Harbor Jazz (Pier 9)-9.jpg"))
+    assert main(["check", "--year", "2031"]) == 0
+    assert "Harbor Jazz (Pier 9)-9.jpg" in capsys.readouterr().out
+
+
+def test_a_photo_postroll_has_tags_for_is_not_called_unknown(year):
+    held = event("Another Night", photo="file:///x/Show 2 (Harbor Hall)-2.jpg", tags=["@harborchoir"])
+    (year.home.parent / "events.json").write_text(json.dumps([event("Show 1", handles="@harborchoir"), held]))
+    unknown = captions.unknown_photos(year(lambda d: None))
+    assert "Show 2 (Harbor Hall)-2.jpg" not in unknown and "Show 3 (Harbor Hall)-3.jpg" in unknown

@@ -80,6 +80,8 @@ files, never in the code, a test, an issue or a commit.
    presenter too, and the venue only where the post stays within 20 accounts. Mention an account with
    an @ once per post and write its name plainly after that. A handle PostRoll does not know is looked
    up on the group's own site, with where it was found written under `handleSources`. Never guess one.
+   `fromPostRoll` holds the organization, handles and names PostRoll has for that show, to write the
+   credit from. No check reads it.
    An opening gives one or two numbers and says which set this is; count the reel when it does.
 7. **Choose collaborators.** `collaborators` ranks every tagged account by likes and comments. Pick five
    a post. Skip any marked never invite, and spread the invitations so one account is not asked on
@@ -96,9 +98,8 @@ files, never in the code, a test, an issue or a commit.
    never write it from the file name.
 10. **Check, then show him.**
     - `check` lists every broken rule. It looks every photo up in PostRoll and names any that could be
-      from a show by somebody on the do-not-show list. Take that photo out. If Dan says it is from
-      another show, give that show its right name and day in PostRoll, and match the photo's file name
-      to it: an exact name on the exact day clears it.
+      from a show by somebody on the do-not-show list. Take that photo out and ask Dan for
+      another. Nothing overrides this, even when he is sure of the show: somebody asked not to be shown.
     - It also names the photos PostRoll holds no show for. Read those against `do-not-show.json` yourself.
     - Run `/no-ai-tells` on the captions, then `preview` again: it writes one page with each slide
       beside its line, tags and alt text. Open the page in Chrome and ask Dan to approve the words, the

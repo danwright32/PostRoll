@@ -243,6 +243,10 @@ def shows_behind(photo: Path, shows: list[dict[str, Any]]) -> list[dict[str, Any
     return [e for e in shows if e in held or tagged_on(photo, e)]
 
 
+def is_known(photo: Path, shows: list[dict[str, Any]]) -> bool:
+    return bool(_agreeing(photo, shows)[1]) or any(tagged_on(photo, e) for e in shows)
+
+
 def names_held(photo: Path, event: dict[str, Any]) -> list[str]:
     return [event.get("name") or "", event.get("org") or "", *event_handles(event), *tagged_on(photo, event)]
 

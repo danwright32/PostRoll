@@ -14,7 +14,7 @@ from postroll.ai.collaborator_metric import load as measured_accounts
 from postroll.caption_blocks import MAX_TAGS_PER_POST, is_real_handle
 from postroll.data_root import data_root
 
-from .plan import MENTION, Post, Reel, Year, do_not_show, events, known_handles, names_held, read_json, shows_behind, squash
+from .plan import MENTION, Post, Reel, Year, do_not_show, events, is_known, known_handles, names_held, read_json, shows_behind, squash
 from .slides import FEWEST_COVER_PHOTOS
 
 SHAPE, SHAPE_SLACK = 1.5, 0.01
@@ -132,7 +132,7 @@ def problems(year: Year, *, alt_text: bool = True) -> list[str]:
 def unknown_photos(year: Year) -> list[str]:
     shows = events(year.year)
     photos = {s.photo for post in year.posts for s in post.slides if s.photo}
-    return sorted(p.name for p in photos if not shows_behind(p, shows))
+    return sorted(p.name for p in photos if not is_known(p, shows))
 
 
 def sheet(year: Year) -> str:
