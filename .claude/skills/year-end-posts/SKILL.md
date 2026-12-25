@@ -100,7 +100,8 @@ files, never in the code, a test, an issue or a commit.
     - `check` lists every broken rule. It looks every photo up in PostRoll and names any that could be
       from a show by somebody on the do-not-show list. Take that photo out and ask Dan for
       another. Nothing overrides this, even when he is sure of the show: somebody asked not to be shown.
-    - It also names the photos PostRoll holds no show for. Read those against `do-not-show.json` yourself.
+    - It also names each photo whose name and day match no show in PostRoll. Read
+      those against `do-not-show.json` yourself.
     - Run `/no-ai-tells` on the captions, then `preview` again: it writes one page with each slide
       beside its line, tags and alt text. Open the page in Chrome and ask Dan to approve the words, the
       covers and the collaborators.

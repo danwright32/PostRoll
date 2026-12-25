@@ -244,7 +244,8 @@ def shows_behind(photo: Path, shows: list[dict[str, Any]]) -> list[dict[str, Any
 
 
 def is_known(photo: Path, shows: list[dict[str, Any]]) -> bool:
-    return bool(_agreeing(photo, shows)[1]) or any(tagged_on(photo, e) for e in shows)
+    _, near, same_day = _agreeing(photo, shows)
+    return any(e in same_day for e in near) or any(tagged_on(photo, e) for e in shows)
 
 
 def names_held(photo: Path, event: dict[str, Any]) -> list[str]:

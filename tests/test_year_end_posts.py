@@ -767,6 +767,7 @@ def test_a_dated_photo_with_its_own_show_is_not_held_to_another_that_day(year):
 
 
 def test_the_check_names_every_photo_postroll_knows_nothing_about(year, capsys):
+    save_taken(year.photos / "Show 1 (Harbor Hall)-1.jpg", plan.event_day(event("Show 1")))
     year(lambda d: None)
     assert main(["check", "--year", "2031"]) == 0
     said = capsys.readouterr().out
@@ -788,3 +789,17 @@ def test_a_photo_postroll_has_tags_for_is_not_called_unknown(year):
     (year.home.parent / "events.json").write_text(json.dumps([event("Show 1", handles="@harborchoir"), held]))
     unknown = captions.unknown_photos(year(lambda d: None))
     assert "Show 2 (Harbor Hall)-2.jpg" not in unknown and "Show 3 (Harbor Hall)-3.jpg" in unknown
+
+
+@pytest.mark.parametrize("name, same_day, known", [
+    ("Harbor Jazz", True, True),
+    ("Harbor Jazz Late Set", True, True),
+    ("Harbor Jazz", False, False),
+    ("Harbor", False, False),
+    ("Something Else Entirely", True, False),
+])
+def test_a_photo_is_known_only_when_its_name_and_day_agree_with_a_show(tmp_path, name, same_day, known):
+    show = event(name)
+    photo = tmp_path / "Harbor Jazz (Pier 9)-9.jpg"
+    save_taken(photo, plan.event_day(show) if same_day else "2031-11-02")
+    assert plan.is_known(photo, [show]) is known
