@@ -14,7 +14,7 @@ from postroll.ai.collaborator_metric import load as measured_accounts
 from postroll.caption_blocks import MAX_TAGS_PER_POST, is_real_handle
 from postroll.data_root import data_root
 
-from .plan import MENTION, Post, Reel, Year, do_not_show, events, known_handles, names_held, read_json, squash
+from .plan import MENTION, Post, Reel, Year, do_not_show, events, known_handles, names_held, read_json, shows_behind, squash
 from .slides import FEWEST_COVER_PHOTOS
 
 SHAPE, SHAPE_SLACK = 1.5, 0.01
@@ -90,7 +90,7 @@ def problems(year: Year, *, alt_text: bool = True) -> list[str]:
         name = f"Post {post.number}"
         found += _shared(name, caption(post), post.tags, post, _post_text(post), known, hidden,
                          [name for s in post.slides if s.photo for name in
-                          (*s.presenter, s.photo.stem, *names_held(s.photo, shows))])
+                          (*s.presenter, s.photo.stem)])
         if not post.opening:
             found.append(f"{name}: has no opening")
         if len(post.slides) > SLIDES:
@@ -106,6 +106,9 @@ def problems(year: Year, *, alt_text: bool = True) -> list[str]:
             if s.kind == "thanks" and not s.thanks:
                 found.append(f"{where} has no thank you")
             if s.photo:
+                found += [f"{where}: {s.photo.name} may be from {e['name']}, and {h} is on the do-not-show list"
+                          for e in shows_behind(s.photo, shows) for h in hidden
+                          if any(squash(h) in squash(name) for name in names_held(s.photo, e))]
                 wide, high = ImageOps.exif_transpose(Image.open(s.photo)).size
                 if abs(wide / high - SHAPE) > SHAPE_SLACK:
                     found.append(f"{where}: {s.photo.name} is {wide} by {high}, and every slide is landscape, 3:2")

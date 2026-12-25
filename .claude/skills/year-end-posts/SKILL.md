@@ -94,7 +94,10 @@ files, never in the code, a test, an issue or a commit.
    needing any alt text, and saves them in the `preview` folder beside the plan. Alt text describes
    what is in the finished slide, in a sentence of up to about 25 words. Read each photo to write it;
    never write it from the file name.
-10. **Check, then show him.** `check` lists every broken rule. Run `/no-ai-tells` on the captions, then
+10. **Check, then show him.** `check` lists every broken rule. It looks every photo up in
+    PostRoll, and names any that could be from a show by somebody on the do-not-show list. Take that
+    photo out. If Dan says it is from another show, give that show its right name and day in
+    PostRoll, and match the photo's file name to it: an exact name on the exact day clears it. Run `/no-ai-tells` on the captions, then
     `preview` again: it writes one page with each slide beside its line, tags and alt text. Open the
     page in Chrome and ask Dan to approve the words, the covers and the collaborators.
 11. **Finish.** `finish` writes `Post 1` onwards and `Captions.txt`. Every file is numbered in upload

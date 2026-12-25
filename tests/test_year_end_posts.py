@@ -709,7 +709,7 @@ def test_what_the_page_saves_is_what_the_crops_command_takes(crop_page, year, tm
 def test_postroll_is_asked_about_every_photo_whenever_the_plan_is_checked(year, held):
     (year.home.parent / "events.json").write_text(json.dumps([event("Show 1", handles="@harborchoir"), held]))
     said = [p for p in problems(year, lambda d: None) if "do-not-show" in p]
-    assert said == ["Post 1: Quiet Quartet is on the do-not-show list"]
+    assert said == [f"Post 1 slide 4: Show 2 (Harbor Hall)-2.jpg may be from {held['name']}, and Quiet Quartet is on the do-not-show list"]
 
 
 def test_a_number_drawn_over_a_photo_no_slide_shows_is_asked_about_too(year):
@@ -736,3 +736,24 @@ def test_a_show_whose_name_starts_with_a_number_is_matched_by_name(drafted):
 def test_a_year_in_the_hashtags_is_counted(year):
     tags = [*(f"#t{n}" for n in range(5)), "#2031"]
     assert any("6 hashtags" in p for p in problems(year, lambda d: d["posts"][0].update(hashtags=tags)))
+
+
+@pytest.mark.parametrize("name, same_day, caught", [
+    ("Harbor Jazz", True, False),
+    ("Harbor Jazz", False, True),
+    ("Harbor Jazz Late Set", False, True),
+    ("Something Else Entirely", True, True),
+    ("Something Else Entirely", False, False),
+])
+def test_only_an_exact_name_on_its_own_day_clears_a_photo_of_other_shows(year, name, same_day, caught):
+    ours, theirs = event("Harbor Jazz", org="Pier Band"), event(name, org="Quiet Quartet")
+    if name == "Harbor Jazz":
+        theirs["date"] += 86400 * 40
+        taken = plan.event_day(ours) if same_day else "2031-11-02"
+    else:
+        ours["date"] += 86400 * 40
+        taken = plan.event_day(theirs) if same_day else "2031-11-02"
+    save_taken(year.photos / "Harbor Jazz (Pier 9)-9.jpg", taken)
+    (year.home.parent / "events.json").write_text(json.dumps([event("Show 1", handles="@harborchoir"), ours, theirs]))
+    found = problems(year, lambda d: d["posts"][0]["slides"][2].update(photo="Harbor Jazz (Pier 9)-9.jpg"))
+    assert any("do-not-show" in p for p in found) is caught
