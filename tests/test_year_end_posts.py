@@ -414,3 +414,9 @@ def test_a_photo_that_is_not_three_by_two_is_named(year, size):
 def test_a_show_with_no_venue_in_postroll_does_not_end_in_at(drafted):
     rows = drafted({"Harbor Jazz (Pier 9)-1.jpg": "2031-04-20"}, [event("Harbor Jazz", venue="")])
     assert rows[0]["show"] == "Harbor Jazz"
+
+
+def test_two_shows_with_the_same_name_and_no_matching_day_are_left_for_dan(drafted):
+    rows = drafted({"Spring Concert (Pier 9)-1.jpg": "2031-05-12"},
+                   [event("Spring Concert", venue="Pier 1"), event("Spring Concert", venue="Pier 2")])
+    assert rows[0]["show"] == ""

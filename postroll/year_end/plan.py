@@ -198,7 +198,8 @@ def matching_event(photo: Path, shows: list[dict[str, Any]]) -> dict[str, Any] |
     same_day = [e for title, e in titled if title and event_day(e) == taken and (title in name or name in title)]
     exact = [e for title, e in titled if title == name]
     if exact:
-        return next((e for e in exact if e in same_day), exact[0])
+        dated = [e for e in exact if e in same_day] or exact
+        return dated[0] if len(dated) == 1 else None
     if taken:
         return same_day[0] if len(same_day) == 1 else None
     loose = [e for title, e in titled if title and (title in name or name in title)]
