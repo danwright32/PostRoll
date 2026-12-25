@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import random
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -119,7 +120,19 @@ def do_not_show() -> list[str]:
 
 
 def squash(text: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", text.lower())
+    return "".join(c for c in unicodedata.normalize("NFKD", text).casefold() if c.isalnum())
+
+
+def handle(text: str) -> str:
+    return bare_username(text).lower()
+
+
+def handles_in(field_text: str) -> list[str]:
+    out = []
+    for piece in field_text.split(","):
+        named = MENTION.findall(piece)
+        out += named or ([piece] if len(bare_username(piece).split()) == 1 else [])
+    return [handle(h).rstrip(".") for h in out if is_real_handle(h.rstrip("."))]
 
 
 def load(year: int) -> Year:
@@ -142,16 +155,17 @@ def _read(raw: dict[str, Any]) -> Year:
             known = s.get("fromPostRoll", {})
             kind = "number" if "number" in s else "thanks" if "thanks" in s else "photo"
             slides.append(Slide(
-                len(slides) + 1, kind, photo, show=s.get("show", ""), tags=list(s.get("tags", [])),
-                alt=s.get("alt", ""), big=s.get("number", ""), label=s.get("label", ""),
+                len(slides) + 1, kind, photo, show=s.get("show", ""), tags=[handle(t) for t in s.get("tags", [])],
+                alt=s.get("alt", ""), big=str(s.get("number", "")), label=s.get("label", ""),
                 thanks=s.get("thanks", ""), memorial=s.get("memorial", ""), date=s.get("date", ""),
-                presenter=[known.get("org", ""), *known.get("handles", [])]))
-        posts.append(Post(n, p["opening"], p["hashtags"], p["location"], p["collaborators"], slides))
+                presenter=[known.get("org", ""), *known.get("handles", []), *known.get("people", [])]))
+        posts.append(Post(n, p["opening"], p["hashtags"], p["location"],
+                          [handle(c) for c in p["collaborators"]], slides))
     reel = raw.get("reel")
     return Year(
         raw["year"], Path(raw["output"]), posts,
         Reel(len(posts) + 1, reel["caption"], reel["hashtags"], reel["location"],
-             reel["collaborators"], reel["tags"], reel.get("music", ""), reel.get("seconds", 20))
+             [handle(c) for c in reel["collaborators"]], [handle(t) for t in reel["tags"]], reel.get("music", ""), reel.get("seconds", 20))
         if reel else None,
         {k.lower(): v for k, v in raw["handleSources"].items() if v})
 
@@ -169,8 +183,9 @@ def event_day(event: dict[str, Any]) -> str:
 
 
 def event_handles(event: dict[str, Any]) -> list[str]:
-    handles = [h for h in re.split(r"[\s,]+", event.get("eventHandles") or "") if is_real_handle(h)]
+    handles = handles_in(event.get("eventHandles") or "")
     for day in (event.get("days") or {}).values():
+        handles += [h for h in day.get("tagHandles") or [] if is_real_handle(h)]
         for tags in (day.get("photoTags") or {}).values():
             handles += [t for t in tags if photo_tag_is_account(t)]
     for result in (event.get("weekResult") or {}).values():
@@ -206,14 +221,13 @@ def matching_event(photo: Path, shows: list[dict[str, Any]]) -> dict[str, Any] |
     return loose[0] if len(loose) == 1 else None
 
 
-def tags_on(photo: Path, event: dict[str, Any]) -> list[str]:
+def tagged_on(photo: Path, event: dict[str, Any]) -> list[str]:
     stem = LEADING_NUMBER.sub("", photo.stem)
     for day in (event.get("days") or {}).values():
         for path, tags in (day.get("photoTags") or {}).items():
             if Path(unquote(path)).stem == stem:
-                return [bare_username(t).lower() for t in tags if photo_tag_is_account(t)]
-    return [bare_username(h).lower() for h in re.split(r"[\s,]+", event.get("eventHandles") or "")
-            if is_real_handle(h)]
+                return tags
+    return []
 
 
 def draft(year: int, photos: Path, output: Path) -> tuple[Path, list[str], list[str]]:
@@ -225,7 +239,7 @@ def draft(year: int, photos: Path, output: Path) -> tuple[Path, list[str], list[
     if not files:
         raise PlanError(f"No photos were found in {photos}")
     random.Random(year).shuffle(files)
-    shows, used, unknown = events(year), set(), []
+    shows, used, unknown = events(year), [], []
     dealt: list[list[dict[str, Any]]] = [[], [], []]
     for i, photo in enumerate(files):
         event = matching_event(photo, shows)
@@ -234,10 +248,13 @@ def draft(year: int, photos: Path, output: Path) -> tuple[Path, list[str], list[
         if event is None:
             unknown.append(photo.name)
         else:
-            used.add(event["name"])
-            row.update(show=" at ".join(filter(None, (event["name"], event.get("venue")))), tags=tags_on(photo, event),
+            used.append(event)
+            tagged = tagged_on(photo, event)
+            accounts = [handle(t) for t in tagged if photo_tag_is_account(t)]
+            row.update(show=" at ".join(filter(None, (event["name"], event.get("venue")))), tags=accounts if tagged else handles_in(event.get("eventHandles") or ""),
                        date=row["date"] or event_day(event),
-                       fromPostRoll={"org": event.get("org", ""), "handles": event_handles(event)})
+                       fromPostRoll={"org": event.get("org", ""), "handles": event_handles(event),
+                                     "people": [t for t in tagged if not photo_tag_is_account(t)]})
         dealt[i % 3].append(row)
     plan = {"year": year, "photos": str(photos), "output": str(output), "handleSources": {},
             "posts": [{"opening": "", "hashtags": ["#dwphotony"], "location": "New York, New York",
@@ -245,4 +262,4 @@ def draft(year: int, photos: Path, output: Path) -> tuple[Path, list[str], list[
                       for rows in dealt if rows]}
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(plan, indent=2, ensure_ascii=False) + "\n")
-    return target, unknown, sorted({e["name"] for e in shows} - used)
+    return target, unknown, sorted(e["name"] for e in shows if not any(e is u for u in used))

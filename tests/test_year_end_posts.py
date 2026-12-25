@@ -420,3 +420,139 @@ def test_two_shows_with_the_same_name_and_no_matching_day_are_left_for_dan(draft
     rows = drafted({"Spring Concert (Pier 9)-1.jpg": "2031-05-12"},
                    [event("Spring Concert", venue="Pier 1"), event("Spring Concert", venue="Pier 2")])
     assert rows[0]["show"] == ""
+
+
+def test_words_around_a_handle_in_postroll_are_not_accounts():
+    show = {"eventHandles": "presented by @harborchoir, pierorchestra, The Pier Band", "days": {}, "weekResult": {}}
+    assert plan.event_handles(show) == ["harborchoir", "pierorchestra"]
+
+
+def test_handles_typed_on_a_day_are_known():
+    assert plan.event_handles({"days": {"monday": {"tagHandles": ["@Day.Guest", "unknown"]}}}) == ["day.guest"]
+
+
+def test_the_draft_tags_no_ordinary_word(drafted):
+    rows = drafted({"Harbor Jazz (Pier 9)-1.jpg": "2031-04-20"}, [event("Harbor Jazz", handles="presented by @harborchoir")])
+    assert rows[0]["tags"] == ["harborchoir"]
+
+
+def test_a_person_tagged_by_name_is_caught_by_the_do_not_show_list(drafted, tmp_path):
+    name = "Harbor Jazz (Pier 9)-1.jpg"
+    drafted({name: "2031-04-20"}, [event("Harbor Jazz", photo=f"file:///x/{name}", tags=["Quiet Person", "@harborchoir"])])
+    (tmp_path / "data" / "year-end" / "do-not-show.json").write_text(json.dumps(["Quiet Person"]))
+    (tmp_path / "data" / "accounts.json").write_text(json.dumps({"records": []}))
+    assert any("Quiet Person is on the do-not-show list" in p for p in captions.problems(plan.load(2031)))
+
+
+@pytest.mark.parametrize("listed, written", [("Beyonce", "Beyonc\u00e9"), ("Beyonc\u00e9", "BEYONCE"), ("Beyonc\u00e9", "Beyonce\u0301"), ("\u5f35\u4e09", "\u5f35\u4e09")])
+def test_the_do_not_show_list_ignores_accents_and_case(year, listed, written):
+    (year.home / "do-not-show.json").write_text(json.dumps([listed]))
+    found = problems(year, lambda d: d["posts"][0]["slides"][2].update(show=f"An evening with {written}"))
+    assert any("do-not-show" in p for p in found)
+
+
+@pytest.mark.parametrize("edit", [
+    lambda d: d["posts"][0]["slides"][0].update(number="40,000", label="photos taken"),
+    lambda d: d["posts"][0].update(location="Quiet Quartet Hall"),
+])
+def test_everything_that_is_published_is_checked(year, edit):
+    assert problems(year, edit)
+
+
+@pytest.mark.parametrize("key", ["location", "music"])
+def test_the_reels_location_and_music_are_checked(with_reel, key):
+    found = problems(with_reel, lambda d: d["reel"].update({key: "Quiet Quartet"}))
+    assert any("The reel: Quiet Quartet" in p for p in found)
+
+
+def test_a_dash_in_a_photos_file_name_is_fine(year):
+    (year.photos / "Show 2 (Harbor Hall)-2.jpg").rename(year.photos / "Show 2 \u2013 Harbor-2.jpg")
+    assert problems(year, lambda d: d["posts"][0]["slides"][2].update(photo="Show 2 \u2013 Harbor-2.jpg")) == []
+
+
+def test_a_collaborator_matches_its_tag_whatever_the_case(year):
+    assert problems(year, lambda d: d["posts"][0].update(collaborators=["@HarborChoir"])) == []
+
+
+def test_two_photos_with_one_name_in_different_folders_are_two_photos(year):
+    (year.photos / "dance").mkdir()
+    (year.photos / "Show 2 (Harbor Hall)-2.jpg").rename(year.photos / "dance" / "Show 1 (Harbor Hall)-1.jpg")
+    assert problems(year, lambda d: d["posts"][0]["slides"][2].update(photo="dance/Show 1 (Harbor Hall)-1.jpg")) == []
+
+
+def test_a_number_written_without_quotes_still_loads(year):
+    assert year(lambda d: d["posts"][0]["slides"][0].update(number=40)).posts[0].slides[1].big == "40"
+
+
+def test_two_word_slides_that_read_the_same_are_refused(year, capsys):
+    year(lambda d: d["posts"][0]["slides"].insert(3, dict(d["posts"][0]["slides"][0])))
+    assert main(["crops", "--year", "2031"]) == 1
+    assert "12 performances" in capsys.readouterr().err
+
+
+def test_a_label_that_changes_only_its_case_keeps_its_slide(year):
+    main(["finish", "--year", "2031"])
+    year(lambda d: d["posts"][0]["slides"][0].update(label="Performances"))
+    saved = year.home / "2031" / "crops.json"
+    saved.write_text(saved.read_text().replace("12 performances", "12 Performances"))
+    assert main(["finish", "--year", "2031"]) == 0
+    names = sorted(p.name for p in (year.out / "Post 1").iterdir())
+    assert len(names) == 15 and names[1] == "02 12 Performances.jpg"
+
+
+def test_a_copy_cut_short_does_not_block_the_next_run(year):
+    main(["finish", "--year", "2031"])
+    left = year.out / "Post 1" / ".01 2031 cover.jpg.part"
+    left.write_bytes(b"half")
+    assert main(["finish", "--year", "2031"]) == 0
+    assert not left.exists()
+
+
+def test_the_slides_can_be_seen_before_their_alt_text_is_written(year, capsys):
+    year(lambda d: [s.update(alt="") for s in d["posts"][0]["slides"]])
+    assert main(["preview", "--year", "2031"]) == 0
+    assert "no alt text yet" in (year.home / "2031" / "review.html").read_text().lower()
+    assert main(["finish", "--year", "2031"]) == 1
+
+
+def test_a_photo_name_with_a_hash_or_percent_still_shows_in_the_preview(year):
+    (year.photos / "Show 2 (Harbor Hall)-2.jpg").rename(year.photos / "50% #2 Show-2.jpg")
+    year(lambda d: d["posts"][0]["slides"][2].update(photo="50% #2 Show-2.jpg"))
+    main(["preview", "--year", "2031"])
+    assert "50%25%20%232%20Show-2.jpg" in (year.home / "2031" / "review.html").read_text()
+
+
+def test_the_crop_page_shows_the_photo_turned_and_colored_as_it_is_drawn(tmp_path):
+    import base64
+    import io
+    src = tmp_path / "a.jpg"
+    exif = Image.Exif()
+    exif[0x0112] = 3
+    im = Image.new("RGB", (300, 200), "black")
+    im.paste("white", (0, 0, 300, 100))
+    im.save(src, exif=exif, icc_profile=b"wide")
+    shown = Image.open(io.BytesIO(base64.b64decode(crops._data_uri(src).split(",")[1])))
+    assert shown.getpixel((750, 50))[0] < 20 and shown.info["icc_profile"] == b"wide"
+
+
+def test_a_second_show_of_the_same_name_with_no_favorite_is_still_named(drafted, capsys):
+    taken = plan.event_day(event("Student Recitals"))
+    other = event("Student Recitals")
+    other["date"] += 86400 * 40
+    drafted({"Student Recitals (Harbor Hall)-1.jpg": taken}, [event("Student Recitals"), other])
+    assert "No favorite from this show: Student Recitals" in capsys.readouterr().out
+
+
+def test_collaborators_are_ranked_as_postroll_ranks_them(year):
+    stats = {"followers": 1000, "outcome": "measured", "likesSource": "measured"}
+    records = [{"handle": "shut", "stats": {**stats, "likes": 900, "isPrivate": True}},
+               {"handle": "hides", "stats": {**stats, "comments": 1, "likesSource": "hidden"}},
+               {"handle": "refused", "stats": {"followers": 500, "outcome": "not_professional"}},
+               {"handle": "unclear", "stats": {"followers": 9000, "outcome": "could_not_classify"}}]
+    (year.home.parent / "accounts.json").write_text(json.dumps({"records": records}))
+    year(lambda d: d["posts"][0]["slides"][1].update(tags=[r["handle"] for r in records]))
+    ranked = {c.handle: c for c in captions.collaborators(plan.load(2031).posts[0])}
+    names = [h for h in ranked if h != "harborchoir"]
+    assert names == ["hides", "refused", "shut", "unclear"]
+    assert ranked["hides"].estimated and ranked["refused"].estimated and not ranked["shut"].estimated
+    assert ranked["unclear"].interactions is None

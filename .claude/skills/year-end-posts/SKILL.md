@@ -12,9 +12,7 @@ Nothing is published or sent for him.
 One plan file holds everything. `python -m postroll.year_end` checks it, draws from it and writes the
 finished folders. Run it from the repository root:
 
-    PYTHONPATH=. venv/bin/python -m postroll.year_end <command> --year <year>
-
-In a worktree, use the interpreter `venv-python.sh` prints.
+    . ./venv-python.sh && PYTHONPATH=. "$POSTROLL_PYTHON" -m postroll.year_end <command> --year <year>
 
 ## Where things are
 
@@ -92,12 +90,13 @@ files, never in the code, a test, an issue or a commit.
    It runs every photo in date order, so each photo needs its `date`. Reels have no tags on the photos,
    so `tags` is one list. The file has no sound: suggest three tracks that suit the year with a picker,
    and Dan adds his choice in Instagram. `reel` makes it, in about a minute.
-9. **Look at the drawn slides and write the alt text.** Alt text describes what is in the finished
-   slide, in a sentence of up to about 25 words. Read each photo to write it; never write it from
-   the file name.
-10. **Check, then show him.** `check` lists every broken rule. `preview` draws everything and writes one
-    page with each slide beside its line, tags and alt text. Run `/no-ai-tells` on the captions, open
-    the page in Chrome, and ask Dan to approve the words, the covers and the collaborators.
+9. **Look at the drawn slides and write the alt text.** `preview` draws every slide without
+   needing any alt text, and saves them in the `preview` folder beside the plan. Alt text describes
+   what is in the finished slide, in a sentence of up to about 25 words. Read each photo to write it;
+   never write it from the file name.
+10. **Check, then show him.** `check` lists every broken rule. Run `/no-ai-tells` on the captions, then
+    `preview` again: it writes one page with each slide beside its line, tags and alt text. Open the
+    page in Chrome and ask Dan to approve the words, the covers and the collaborators.
 11. **Finish.** `finish` writes `Post 1` onwards and `Captions.txt`. Every file is numbered in upload
     order, so a file's number is its slide number in the caption. If Dan has added or changed a file
     there, it stops and names it: ask him, never clear it for him.

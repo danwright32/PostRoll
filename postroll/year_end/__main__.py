@@ -51,9 +51,12 @@ def run(args: argparse.Namespace) -> int:
         for post in year.posts:
             print(f"Post {post.number}")
             for c in captions.collaborators(post):
-                score = "not measured" if c.interactions is None else f"{c.interactions} interactions a post"
+                score = "not measured" if c.interactions is None else (
+                    f"{'about ' if c.estimated else ''}{round(c.interactions)} interactions a post")
                 notes = [f"{c.followers} followers" if c.followers is not None else "followers unknown"]
                 notes += ["quiet"] if c.interactions is not None and not c.lively else []
+                notes += ["estimated"] if c.estimated else []
+                notes += ["private"] if c.private else []
                 notes += ["never invite"] if c.never_invite else []
                 print(f"  {c.handle}: {score}, {', '.join(notes)}, slides {', '.join(map(str, c.slides))}")
     elif args.command == "reel":

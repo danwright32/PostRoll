@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 from pathlib import Path
+from urllib.parse import quote
 
 from . import captions, crops, reel, slides
 from .plan import PlanError, Year, folder, read_json
@@ -13,8 +14,8 @@ from .plan import PlanError, Year, folder, read_json
 IGNORED = {".DS_Store"}
 
 
-def stage(year: Year, target: Path) -> list[str]:
-    found = captions.problems(year)
+def stage(year: Year, target: Path, *, alt_text: bool = True) -> list[str]:
+    found = captions.problems(year, alt_text=alt_text)
     if found:
         raise PlanError("\n".join(found))
     saved = crops.saved(year)
@@ -69,16 +70,16 @@ def order(year: Year) -> Path:
 
 def preview(year: Year) -> Path:
     home = folder(year.year) / "preview"
-    stage(year, home)
+    stage(year, home, alt_text=False)
     out = []
     for post in year.posts:
         out.append(f"<h2>Post {post.number}</h2><pre>{html.escape(captions.caption(post))}</pre>"
                    f"<p>Collaborators: {html.escape(', '.join(post.collaborators))}</p><div class=grid>")
         for s in post.slides:
-            src = html.escape(f"preview/Post {post.number}/{s.filename}", quote=True)
+            src = html.escape(quote(f"preview/Post {post.number}/{s.filename}"), quote=True)
             tags = f"<p>Tags: {html.escape(', '.join(s.tags))}</p>" if s.tags else ""
             out.append(f'<figure><img src="{src}" alt="{html.escape(s.alt, quote=True)}"><figcaption>'
-                       f"<b>{s.number}</b> {html.escape(s.show)}{tags}<p>Alt text: {html.escape(s.alt)}</p>"
+                       f"<b>{s.number}</b> {html.escape(s.show)}{tags}<p>{html.escape(f'Alt text: {s.alt}' if s.alt else 'No alt text yet')}</p>"
                        "</figcaption></figure>")
         out.append("</div>")
     if year.reel:
@@ -90,6 +91,10 @@ def preview(year: Year) -> Path:
     page = folder(year.year) / "review.html"
     page.write_text(_page(f"Year end posts, {year.year}", "".join(out)))
     return page
+
+
+def _part(path: Path) -> Path:
+    return path.with_name(f".{path.name}.part")
 
 
 def digest(path: Path) -> str:
@@ -108,6 +113,8 @@ def finish(year: Year) -> Path:
     record = folder(year.year) / "finished.json"
     ours = read_json(record, "The record of the finished files") if record.exists() else {}
     homes = {Path(name).parent for name in [*made, *ours]} - {Path(".")}
+    for name in {*made, *ours}:
+        _part(out / name).unlink(missing_ok=True)
     there = [p for home in homes if (out / home).is_dir() for p in (out / home).iterdir() if p.name not in IGNORED]
     there += [out / "Captions.txt"] if (out / "Captions.txt").exists() else []
     his = sorted(name for p in there
@@ -119,13 +126,18 @@ def finish(year: Year) -> Path:
     new = {name: digest(staging / name) for name in made}
     _remember(record, {name: sorted({*ours.get(name, []), *([new[name]] if name in new else [])})
                        for name in {*ours, *new}})
+    respelled = {name.casefold() for name in new}
+    for name in set(ours) - set(new):
+        if name.casefold() in respelled:
+            (out / name).unlink(missing_ok=True)
     for name in new:
         (out / name).parent.mkdir(parents=True, exist_ok=True)
-        part = out / Path(name).parent / f".{Path(name).name}.part"
+        part = _part(out / name)
         shutil.copy2(staging / name, part)
         os.replace(part, out / name)
     for name in set(ours) - set(new):
-        (out / name).unlink(missing_ok=True)
+        if name.casefold() not in respelled:
+            (out / name).unlink(missing_ok=True)
     for home in homes:
         if (out / home).is_dir() and not any((out / home).iterdir()):
             (out / home).rmdir()

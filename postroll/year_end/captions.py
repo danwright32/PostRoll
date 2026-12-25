@@ -4,10 +4,12 @@ import re
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
 
 from PIL import Image, ImageOps
 
-from postroll.ai.collaborator_metric import COMMENT_WEIGHT, Account, liveliness_floor
+from postroll.ai.collaborator_metric import COMMENT_WEIGHT, assumed_rate, liveliness_floor
 from postroll.ai.collaborator_metric import load as measured_accounts
 from postroll.caption_blocks import MAX_TAGS_PER_POST, is_real_handle
 from postroll.data_root import data_root
@@ -22,6 +24,7 @@ TAKEN = r"(?:took|taken|shot|snapped|captured|clicked)"
 PHOTOS_TAKEN = re.compile(
     rf"(?i)\b{TAKEN}\b(?:(?!deliver)[^.\n]){{0,30}}?\b\d[\d,]*\+?\s+(?:\w+\s+){{0,2}}{PICTURES}\b"
     rf"|\b\d[\d,]*\+?\s+(?:\w+\s+){{0,2}}{PICTURES}\s+(?:I\s+|were\s+)?{TAKEN}\b")
+REFUSED = ("not_professional", "no_such_account")
 DASHES = re.compile("[\u2013\u2014]")
 
 
@@ -44,9 +47,9 @@ def account_records() -> dict[str, dict]:
 
 
 def _post_text(post: Post) -> list[str]:
-    out = [post.opening, *post.hashtags, *post.collaborators]
+    out = [post.opening, post.location, *post.hashtags, *post.collaborators]
     for s in post.slides:
-        out += [s.show, s.alt, s.big, s.label, s.thanks, s.memorial, *s.tags, s.photo.stem if s.photo else ""]
+        out += [s.show, s.alt, f"{s.big} {s.label}", s.thanks, s.memorial, *s.tags]
     return out
 
 
@@ -78,15 +81,16 @@ def _shared(name: str, text: str, tags: list[str], item: Post | Reel, everything
     return found
 
 
-def problems(year: Year) -> list[str]:
+def problems(year: Year, *, alt_text: bool = True) -> list[str]:
     hidden = do_not_show()
     known = known_handles() | set(account_records()) | set(year.handle_sources)
     found: list[str] = []
-    seen: dict[str, str] = {}
+    seen: dict[Path, str] = {}
     for post in year.posts:
         name = f"Post {post.number}"
         found += _shared(name, caption(post), post.tags, post, _post_text(post), known, hidden,
-                         [name for s in post.slides for name in s.presenter])
+                         [name for s in post.slides for name in
+                          (*s.presenter, s.photo.stem if s.photo else "")])
         if not post.opening:
             found.append(f"{name}: has no opening")
         if len(post.slides) > SLIDES:
@@ -95,7 +99,7 @@ def problems(year: Year) -> list[str]:
             found.append(f"{name}: {len(post.photos)} photos, and the cover needs {FEWEST_COVER_PHOTOS}")
         for s in post.slides:
             where = f"{name} slide {s.number}"
-            if not s.alt:
+            if alt_text and not s.alt:
                 found.append(f"{where} has no alt text")
             if s.kind == "number" and not (s.big and s.label):
                 found.append(f"{where} needs a number and a label")
@@ -109,15 +113,15 @@ def problems(year: Year) -> list[str]:
                 continue
             if not s.show:
                 found.append(f"{where} has no caption line")
-            if s.photo.name in seen:
-                found.append(f"{where}: {s.photo.name} is used twice, and is also {seen[s.photo.name]}")
-            seen[s.photo.name] = where
+            if s.photo in seen:
+                found.append(f"{where}: {s.photo.name} is used twice, and is also {seen[s.photo]}")
+            seen[s.photo] = where
             if year.reel and not re.fullmatch(rf"{year.year}-\d\d-\d\d", s.date):
                 found.append(f"{where} has no date in {year.year}, and the reel runs in date order")
     if year.reel:
         text = reel_caption(year.reel)
         found += _shared("The reel", text, year.reel.tags, year.reel,
-                         [text, *year.reel.tags, *year.reel.collaborators], known, hidden)
+                         [text, year.reel.location, year.reel.music, *year.reel.tags, *year.reel.collaborators], known, hidden)
         if not year.reel.caption:
             found.append("The reel: has no caption")
     return found
@@ -145,21 +149,36 @@ class Candidate:
     handle: str
     slides: list[int]
     followers: int | None
-    interactions: int | None
+    interactions: float | None
+    estimated: bool
     lively: bool
+    private: bool
     never_invite: bool
 
 
+def score(stats: dict[str, Any], assumed: float) -> tuple[float | None, bool]:
+    followers, likes, comments = (stats.get(k) for k in ("followers", "likes", "comments"))
+    if not followers:
+        return None, False
+    hidden = stats.get("likesSource") == "hidden"
+    if not hidden and (likes is not None or comments is not None):
+        return (likes or 0) + COMMENT_WEIGHT * (comments or 0), False
+    if hidden or stats.get("outcome") in REFUSED:
+        return followers * assumed, True
+    return None, False
+
+
 def collaborators(post: Post) -> list[Candidate]:
-    records, floor = account_records(), liveliness_floor(measured_accounts())
+    records, population = account_records(), measured_accounts()
+    floor, assumed = liveliness_floor(population), assumed_rate(population)
     out = []
     for handle in post.tags:
-        stats = records.get(handle.lower(), {})
-        followers, likes, comments = (stats.get(k) for k in ("followers", "likes", "comments"))
-        rate = Account(followers, likes, comments, measured=bool(stats)).engagement_rate
+        stats = records.get(handle, {})
+        interactions, estimated = score(stats, assumed)
+        followers = stats.get("followers")
         out.append(Candidate(
-            handle, [s.number for s in post.slides if handle in s.tags], followers,
-            None if rate is None else (likes or 0) + COMMENT_WEIGHT * (comments or 0),
-            rate is not None and rate >= floor, bool(stats.get("neverInvite"))))
-    return sorted(out, key=lambda c: (c.never_invite, c.interactions is None, not c.lively,
-                                      -(c.interactions or 0), -(c.followers or 0)))
+            handle, [s.number for s in post.slides if handle in s.tags], followers, interactions, estimated,
+            interactions is not None and interactions / followers >= floor,
+            bool(stats.get("isPrivate")), bool(stats.get("neverInvite"))))
+    return sorted(out, key=lambda c: (c.never_invite, c.interactions is None, c.private, not c.lively,
+                                      -(c.interactions or 0), -(c.followers or 0), c.handle))

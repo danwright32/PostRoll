@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import io
 import json
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -26,13 +27,17 @@ def word_slides(year: Year) -> list[dict[str, Any]]:
             elif s.kind == "thanks":
                 out.append({"id": f"Thank you, post {post.number}", "post": f"Post {post.number}",
                             "label": s.thanks, "lines": [["ty", s.thanks]], "photo": s.photo})
+    twice = [i for i, n in Counter(s["id"] for s in out).items() if n > 1]
+    if twice:
+        raise PlanError(f"Two slides with words read the same, so they would share a crop: {', '.join(twice)}")
     return out
 
 
 def _data_uri(photo: Path) -> str:
-    image = ImageOps.fit(Image.open(photo).convert("RGB"), (1500, 1000), Image.LANCZOS)
+    source = Image.open(photo)
+    image = ImageOps.fit(ImageOps.exif_transpose(source).convert("RGB"), (1500, 1000), Image.LANCZOS)
     buffer = io.BytesIO()
-    image.save(buffer, "JPEG", quality=86)
+    image.save(buffer, "JPEG", quality=86, icc_profile=source.info.get("icc_profile"))
     return "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode()
 
 
