@@ -500,5 +500,7 @@ PostRollApp/          the SwiftUI app
 postroll/             the Python pipeline
   ai/                 captions, blog, OCR, enrichment, the Claude client
   media/              collage, story, before/after and reel renderers
+  year_end/           year end wrap up posts: covers, number slides, captions, reel
+                      (the guide is .claude/skills/year-end-posts/SKILL.md)
 tests/                the Python suites
 ```

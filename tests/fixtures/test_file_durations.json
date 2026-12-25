@@ -301,7 +301,8 @@
     "test_wait_for_checks.py": 0.4600000000000002,
     "test_week_tag_cap.py": 0.0,
     "test_wordmark_reads_at_phone_size.py": 1.12,
-    "test_wordmark_required.py": 0.7
+    "test_wordmark_required.py": 0.7,
+    "test_year_end_posts.py": 4.96
   },
   "measured": {
     "test_a_handle_on_screen_offers_its_checked_address.py": {
@@ -1511,6 +1512,10 @@
     "test_wordmark_required.py": {
       "run": "full-2026-09-05T02:25Z",
       "scale": 1.0
+    },
+    "test_year_end_posts.py": {
+      "run": "partial-2026-12-25T21:46Z",
+      "scale": 0.846
     }
   },
   "passes": 3,
