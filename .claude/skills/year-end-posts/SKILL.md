@@ -92,8 +92,11 @@ files, never in the code, a test, an issue or a commit.
      order the reel shows them. `credits` drafts it from the caption lines and says how it compares with
      the limits. Shorten it by hand: use a comma in place of "at" before a venue, and leave Carnegie Hall
      off its shows. In 2026 Dan turned down grouping by venue, month headings and an asterisk for
-     Carnegie Hall, and naming its rooms ran past the limit. Give 20 accounts an @, write the rest by
-     name, and put those on the tag list. Reels have no tags on the photos, so `tags` is one list.
+     Carnegie Hall, and naming its rooms ran past the limit.
+   - **No account gets an @ in this caption**, because there is room for only 20 and Dan does not want
+     some mentioned and others not. Write everybody by the name PostRoll holds, never one guessed from a
+     handle; `credits` lists the handles that still need one. The accounts go in `tags`, one list for the
+     whole reel. It takes 20, so tell Dan who is left off it.
    - **The music goes on the file**, because Dan schedules his posts and cannot add it in Instagram
      afterwards. Suggest three tracks that suit the year with a picker, and ask him for the file of the
      one he picks. Copy it into the plan's folder, give its name as `track`, and write its title and

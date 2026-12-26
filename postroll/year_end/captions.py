@@ -25,6 +25,7 @@ PHOTOS_TAKEN = re.compile(
     rf"(?i)\b{TAKEN}\b(?:(?!deliver)[^.\n]){{0,30}}?\b\d[\d,]*\+?\s+(?:\w+\s+){{0,2}}{PICTURES}\b"
     rf"|\b\d[\d,]*\+?\s+(?:\w+\s+){{0,2}}{PICTURES}\s+(?:I\s+|were\s+)?{TAKEN}\b")
 REFUSED = ("not_professional", "no_such_account")
+BESIDE_A_NAME = re.compile(rf"\s*\({MENTION.pattern}\)")
 DASHES = re.compile("[\u2013\u2014]")
 
 
@@ -41,21 +42,14 @@ def reel_caption(reel: Reel) -> str:
     return f"{reel.caption}\n\n{' '.join(reel.hashtags)}"
 
 
-def credits(year: Year) -> str:
+def credits(year: Year) -> tuple[str, list[str]]:
     undated = [f"Post {post.number} slide {s.number} has no date in {year.year}"
                for post in year.posts for s in post.photos if not has_date(s, year.year)]
     if undated:
         raise PlanError("\n".join(undated))
-    named: set[str] = set()
-
-    def once(found: re.Match[str]) -> str:
-        account = found[1].rstrip(".").lower()
-        again = account in named
-        named.add(account)
-        return found[1] if again else found[0]
-
-    lines = [MENTION.sub(once, s.show or s.title) for s in by_date(year)]
-    return "\n".join([f"My {year.year} favorites", "", *lines])
+    lines = [BESIDE_A_NAME.sub("", s.show or s.title) for s in by_date(year)]
+    unnamed = list(dict.fromkeys(mentions("\n".join(lines))))
+    return "\n".join([f"My {year.year} favorites", "", *(MENTION.sub(r"\1", line) for line in lines)]), unnamed
 
 
 def account_records() -> dict[str, dict]:
@@ -141,6 +135,8 @@ def problems(year: Year, *, alt_text: bool = True) -> list[str]:
         text = reel_caption(year.reel)
         found += _shared("The reel", text, year.reel.tags, year.reel,
                          [text, year.reel.location, year.reel.music, *year.reel.tags, *year.reel.collaborators], known, hidden)
+        found += [f"The reel: @{h} is in the caption, and its accounts go in the tags only"
+                  for h in dict.fromkeys(mentions(year.reel.caption))]
         if not year.reel.caption:
             found.append("The reel: has no caption")
         if year.reel.track and not year.reel.track.is_file():

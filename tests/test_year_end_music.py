@@ -154,18 +154,26 @@ def test_the_captions_file_says_where_the_music_is(with_reel):  # noqa: F811
 def test_the_credits_are_one_list_in_the_order_of_the_reel(with_reel, capsys):  # noqa: F811
     def edit(d):
         rows = d["posts"][0]["slides"]
-        rows[1].update(show="@harborchoir's Winter Concert", date="2031-12-20")
+        rows[1].update(show="Harbor Choir's (@harborchoir) Winter Concert", date="2031-12-20")
         rows[2].update(show="@harborchoir's Spring Concert", date="2031-03-02")
         rows[3].update(date="2031-03-01")
     year = with_reel(edit)
-    text = captions.credits(year)
+    text, unnamed = captions.credits(year)
+    assert unnamed == ["harborchoir"]
     title, gap, *listed = text.splitlines()
     assert (title, gap) == ("My 2031 favorites", "")
-    assert listed[2:5] == ["Show 3 at Harbor Hall", "Show 10 at Harbor Hall", "@harborchoir's Spring Concert"]
-    assert listed[-1] == "harborchoir's Winter Concert"
+    assert listed[2:5] == ["Show 3 at Harbor Hall", "Show 10 at Harbor Hall", "harborchoir's Spring Concert"]
+    assert listed[-1] == "Harbor Choir's Winter Concert"
     assert len(listed) == len(plan.by_date(year)) == 12
     assert main(["credits", "--year", "2031"]) == 0
-    assert "2,200" in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "2,200" in said
+    assert "Write these by name: harborchoir" in said
+
+
+def test_an_account_mentioned_in_the_reels_caption_is_refused(with_reel):  # noqa: F811
+    found = problems(with_reel, lambda d: d["reel"].update(caption="The year with @harborchoir."))
+    assert found == ["The reel: @harborchoir is in the caption, and its accounts go in the tags only"]
 
 
 def test_the_credits_name_a_photo_with_no_date(with_reel, capsys):  # noqa: F811

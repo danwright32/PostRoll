@@ -77,9 +77,10 @@ def run(args: argparse.Namespace) -> int:
     elif args.command == "music":
         tell_music(year)
     elif args.command == "credits":
-        text = captions.credits(year)
-        print(f"{text}\n\n{len(text):,} characters and {len(captions.mentions(text))} mentions before any hashtags. "
-              f"Instagram takes {captions.CHARACTERS:,} and {captions.MENTIONS}.")
+        text, unnamed = captions.credits(year)
+        print(f"{text}\n\n{len(text):,} characters before any hashtags. Instagram takes {captions.CHARACTERS:,}.")
+        if unnamed:
+            print(f"Write these by name: {', '.join(unnamed)}")
     elif args.command == "preview":
         print(deliver.preview(year))
     else:
