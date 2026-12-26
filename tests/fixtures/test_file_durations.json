@@ -302,6 +302,7 @@
     "test_week_tag_cap.py": 0.0,
     "test_wordmark_reads_at_phone_size.py": 1.12,
     "test_wordmark_required.py": 0.7,
+    "test_year_end_music.py": 4.5,
     "test_year_end_posts.py": 4.96
   },
   "measured": {
@@ -1512,6 +1513,10 @@
     "test_wordmark_required.py": {
       "run": "full-2026-09-05T02:25Z",
       "scale": 1.0
+    },
+    "test_year_end_music.py": {
+      "run": "partial-2026-12-26T01:16Z",
+      "scale": 0.589
     },
     "test_year_end_posts.py": {
       "run": "partial-2026-12-25T21:46Z",
