@@ -112,15 +112,18 @@ def _remember(record: Path, files: dict[str, list[str]]) -> None:
 
 
 def finish(year: Year) -> Path:
-    staging, out = folder(year.year) / "staging", year.output
+    staging = folder(year.year) / "staging"
     made = stage(year, staging)
-    record = folder(year.year) / "finished.json"
+    return hand_over(staging, year.output, made, folder(year.year) / "finished.json")
+
+
+def hand_over(staging: Path, out: Path, made: list[str], record: Path) -> Path:
     ours = read_json(record, "The record of the finished files") if record.exists() else {}
     homes = {Path(name).parent for name in [*made, *ours]} - {Path(".")}
     for name in {*made, *ours}:
         _part(out / name).unlink(missing_ok=True)
     there = [p for home in homes if (out / home).is_dir() for p in (out / home).iterdir() if p.name not in IGNORED]
-    there += [out / "Captions.txt"] if (out / "Captions.txt").exists() else []
+    there += [out / name for name in {*made, *ours} if Path(name).parent == Path(".") and (out / name).exists()]
     his = sorted(name for p in there
                  if (name := str(p.relative_to(out))) not in ours or p.is_dir() or digest(p) not in ours[name])
     if his:
