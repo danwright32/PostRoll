@@ -19,7 +19,7 @@ def stage(year: Year, target: Path, *, alt_text: bool = True) -> list[str]:
     if found:
         raise PlanError("\n".join(found))
     saved = crops.saved(year)
-    movie = reel.finished(year) if year.reel else None
+    movies = reel.finished(year) if year.reel else {}
     if target.exists():
         shutil.rmtree(target)
     made = []
@@ -33,9 +33,9 @@ def stage(year: Year, target: Path, *, alt_text: bool = True) -> list[str]:
             else:
                 slides.draw_slide(s, post, year.year, saved, to)
             made.append(str(to.relative_to(target)))
-    if movie:
-        to = target / f"Post {year.reel.number}" / f"{year.year} reel, no music.mp4"
-        to.parent.mkdir()
+    for name, movie in movies.items():
+        to = target / f"Post {year.reel.number}" / name
+        to.parent.mkdir(exist_ok=True)
         shutil.copy2(movie, to)
         made.append(str(to.relative_to(target)))
     (target / "Captions.txt").write_text(captions.sheet(year))
@@ -84,12 +84,14 @@ def preview(year: Year) -> Path:
                        "</figcaption></figure>")
         out.append("</div>")
     if year.reel:
+        shown = reel.with_music(year) if year.reel.track else reel.path(year)
+        heard, sound = ("Music", "") if year.reel.track else ("Music, added in Instagram", " muted")
         out.append(f"<h2>Post {year.reel.number}, reel</h2><pre>{html.escape(captions.reel_caption(year.reel))}</pre>"
                    f"<p>Tags: {html.escape(', '.join(year.reel.tags))}</p>"
                    f"<p>Location: {html.escape(year.reel.location)}</p>"
                    f"<p>Collaborators: {html.escape(', '.join(year.reel.collaborators))}</p>"
-                   f"<p>Music, added in Instagram: {html.escape(year.reel.music)}</p>"
-                   '<video src="reel.mp4" controls muted playsinline></video>')
+                   f"<p>{heard}: {html.escape(year.reel.music)}</p>"
+                   f'<video src="{quote(shown.name)}" controls{sound} playsinline></video>')
     page = folder(year.year) / "review.html"
     page.write_text(_page(f"Year end posts, {year.year}", "".join(out)))
     return page

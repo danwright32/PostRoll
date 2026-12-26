@@ -86,12 +86,26 @@ files, never in the code, a test, an issue or a commit.
 7. **Choose collaborators.** `collaborators` ranks every tagged account by likes and comments. Pick five
    a post. Skip any marked never invite, and spread the invitations so one account is not asked on
    two posts.
-8. **Write the reel.** `reel` in the plan holds its caption, tags, hashtags, collaborators and music.
-   Dan wants "My <year> favorites" and then every show's credits again, so group the shows by presenter
-   and venue to fit. Give 20 accounts an @, write the rest by name, and put those on the tag list.
-   It runs every photo in date order, so each photo needs its `date`. Reels have no tags on the photos,
-   so `tags` is one list. The file has no sound: suggest three tracks that suit the year with a picker,
-   and Dan adds his choice in Instagram. `reel` makes it, in about a minute.
+8. **Write the reel.** `reel` in the plan holds its caption, tags, hashtags, collaborators and music. It
+   runs every photo in date order, two or three to a row, so each photo needs its `date`.
+   - **The caption** is "My <year> favorites" and then every show's credits as one plain list, in the
+     order the reel shows them. `credits` drafts it from the caption lines and says how it compares with
+     the limits. Shorten it by hand: use a comma in place of "at" before a venue, and leave Carnegie Hall
+     off its shows. In 2026 Dan turned down grouping by venue, month headings and an asterisk for
+     Carnegie Hall, and naming its rooms ran past the limit.
+   - **No account gets an @ in this caption**, because there is room for only 20 and Dan does not want
+     some mentioned and others not. Write everybody by the name PostRoll holds, never one guessed from a
+     handle; `credits` lists the handles that still need one. The accounts go in `tags`, one list for the
+     whole reel. It takes 20, so tell Dan who is left off it.
+   - **The music goes on the file**, because Dan schedules his posts and cannot add it in Instagram
+     afterwards. Suggest three tracks that suit the year with a picker, and ask him for the file of the
+     one he picks. Copy it into the plan's folder, give its name as `track`, and write its title and
+     artist as `music`. The music ends as the reel does and starts on a strong beat. For another part of
+     the track, set `trackStart`, in seconds.
+   - `reel` makes it, in about a minute. `music` changes only the music, in a few seconds. Open the
+     result for Dan to hear, since nobody else can.
+   - Two files are delivered, one with the music and one without. Tell him Instagram may mute a
+     commercial recording inside a file. If it does, he posts the silent one and adds the track there.
 9. **Look at the drawn slides and write the alt text.** `preview` draws every slide without
    needing any alt text, and saves them in the `preview` folder beside the plan. Alt text describes
    what is in the finished slide, in a sentence of up to about 25 words. Read each photo to write it;
@@ -132,10 +146,10 @@ files, never in the code, a test, an issue or a commit.
     ]
   }],
   "reel": {"caption": "...", "hashtags": [], "location": "...", "collaborators": [], "tags": [],
-           "music": "Title, artist", "seconds": 20}
+           "music": "Title, artist", "track": "song.mp3", "seconds": 20}
 }
 ```
 
 The cover is made for you as slide 1: every photo in the post around the year. Leave `reel` out for a
-year without one. `memorial` writes In memoriam and the name across the top of that photo. Ask Dan
-before using it.
+year without one, and leave `track` out for a silent reel. `memorial` writes In memoriam and the name
+across the top of that photo. Ask Dan before using it.

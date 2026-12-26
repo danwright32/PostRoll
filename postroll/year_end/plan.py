@@ -5,7 +5,7 @@ import random
 import re
 import unicodedata
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
@@ -84,6 +84,8 @@ class Reel:
     tags: list[str]
     music: str
     seconds: float
+    track: Path | None = None
+    track_start: float | None = None
 
 
 @dataclass
@@ -93,6 +95,14 @@ class Year:
     posts: list[Post]
     reel: Reel | None
     handle_sources: dict[str, str]
+
+    @property
+    def silent_name(self) -> str:
+        return f"{self.year} reel, no music.mp4"
+
+    @property
+    def music_name(self) -> str:
+        return f"{self.year} reel.mp4"
 
 
 def home() -> Path:
@@ -162,12 +172,28 @@ def _read(raw: dict[str, Any]) -> Year:
         posts.append(Post(n, p["opening"], p["hashtags"], p["location"],
                           [handle(c) for c in p["collaborators"]], slides))
     reel = raw.get("reel")
+    start = (reel or {}).get("trackStart")
+    if start is not None and type(start) not in (int, float):
+        raise PlanError(f"The reel's trackStart is {start!r}, and it has to be a number of seconds, such as 45.5")
     return Year(
         raw["year"], Path(raw["output"]), posts,
         Reel(len(posts) + 1, reel["caption"], reel["hashtags"], reel["location"],
-             [handle(c) for c in reel["collaborators"]], [handle(t) for t in reel["tags"]], reel.get("music", ""), reel.get("seconds", 20))
+             [handle(c) for c in reel["collaborators"]], [handle(t) for t in reel["tags"]], reel.get("music", ""), reel.get("seconds", 20),
+             folder(raw["year"]) / Path(reel["track"]).expanduser() if reel.get("track") else None, start)
         if reel else None,
         {handle(k): v for k, v in raw["handleSources"].items() if v})
+
+
+def by_date(year: Year) -> list[Slide]:
+    rows = [(s.date, post.number, s.number, s) for post in year.posts for s in post.photos]
+    return [row[3] for row in sorted(rows, key=lambda row: row[:3])]
+
+
+def has_date(slide: Slide, year: int) -> bool:
+    try:
+        return date.fromisoformat(slide.date).year == year and len(slide.date) == 10
+    except ValueError:
+        return False
 
 
 def events(year: int | None = None) -> list[dict[str, Any]]:
