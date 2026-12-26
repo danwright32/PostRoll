@@ -122,6 +122,8 @@ files, never in the code, a test, an issue or a commit.
 11. **Finish.** `finish` writes `Post 1` onwards and `Captions.txt`. Every file is numbered in upload
     order, so a file's number is its slide number in the caption. If Dan has added or changed a file
     there, it stops and names it: ask him, never clear it for him.
+12. **Offer the book.** Ask Dan whether he wants the year's favorites printed. If he does, use the
+    year-end-book skill.
 
 ## The plan
 

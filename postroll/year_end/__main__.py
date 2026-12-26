@@ -4,7 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import captions, crops, deliver, plan, reel
+from . import book, captions, crops, deliver, plan, reel
 
 
 def parser() -> argparse.ArgumentParser:
@@ -20,10 +20,13 @@ def parser() -> argparse.ArgumentParser:
             ("reel", "make the reel of every photo, with its music when the plan has a track"),
             ("music", "put the plan's track on the reel already made"),
             ("preview", "draw everything and write the page to approve it on"),
-            ("finish", "write the finished posts and captions")):
+            ("finish", "write the finished posts and captions"),
+            ("book-draft", "start the printed book from a folder of full size photos"),
+            ("book-check", "list every caption in the book, and every rule it breaks"),
+            ("book", "write the book's cover and pages for Blurb, and a proof made from them")):
         command = commands.add_parser(name, help=help_text)
         command.add_argument("--year", type=int, required=True)
-        if name == "draft":
+        if name in ("draft", "book-draft"):
             command.add_argument("--photos", type=Path, required=True)
             command.add_argument("--output", type=Path, required=True)
         if name == "crops":
@@ -36,7 +39,33 @@ def tell_music(year: plan.Year) -> None:
     print(f"{reel.with_music(year)}\nThe music starts {start:.1f} seconds into the track")
 
 
+def run_book(args: argparse.Namespace) -> int:
+    if args.command == "book-draft":
+        target, unread, unused = book.draft(args.year, args.photos, args.output)
+        made = book.load(args.year)
+        print(f"Book started with {len(made.pages)} photos, which makes {made.length} pages: {target}")
+        for photo in unread:
+            print(f"The venue or the date could not be read from this photo: {photo}")
+        for show in unused:
+            print(f"No photo from this show: {show}")
+        return 0
+    made = book.load(args.year)
+    if args.command == "book-check":
+        found = book.problems(made)
+        print("\n".join([*book.captions(made), "", f"{made.length} pages"
+                         + (", the last one blank" if made.length > len(made.pages) else "")]))
+        if not book.posts_path(made).exists():
+            print(f"There are no year end posts for {args.year}, so nothing checked that every concert is here")
+        print("\n".join(found) or "The book breaks no rule.")
+        return 1 if found else 0
+    files = book.build(made)
+    print(f"Cover PDF: {files.cover}\nPages PDF: {files.pages}\nProof: {files.proof}")
+    return 0
+
+
 def run(args: argparse.Namespace) -> int:
+    if args.command.startswith("book"):
+        return run_book(args)
     if args.command == "draft":
         target, unknown, unused = plan.draft(args.year, args.photos, args.output)
         print(f"Plan started: {target}")

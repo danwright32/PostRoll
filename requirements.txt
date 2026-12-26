@@ -38,3 +38,7 @@ ruff==0.16.2
 # 1200+ tests and ruff instead. Revisit if the annotations spread far enough
 # that mypy has something to reason about, and start from these numbers rather
 # than from scratch.
+
+reportlab==4.5.1
+pypdf==7.4.2
+pypdfium2==5.16.0

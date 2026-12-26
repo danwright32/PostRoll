@@ -227,9 +227,12 @@ def known_handles() -> set[str]:
     return {h for event in events() for h in event_handles(event)}
 
 
+def moment_taken(photo: Path) -> str:
+    return str(Image.open(photo).getexif().get_ifd(EXIF_DETAILS).get(DATE_TAKEN) or "")
+
+
 def day_taken(photo: Path) -> str:
-    taken = str(Image.open(photo).getexif().get_ifd(EXIF_DETAILS).get(DATE_TAKEN) or "")
-    found = re.match(r"(\d{4}):(\d\d):(\d\d) ", taken)
+    found = re.match(r"(\d{4}):(\d\d):(\d\d) ", moment_taken(photo))
     return "-".join(found.groups()) if found else ""
 
 
@@ -278,14 +281,19 @@ def names_held(photo: Path, event: dict[str, Any]) -> list[str]:
     return [event.get("name") or "", event.get("org") or "", *event_handles(event), *tagged_on(photo, event)]
 
 
-def draft(year: int, photos: Path, output: Path) -> tuple[Path, list[str], list[str]]:
-    target = folder(year) / "plan.json"
-    if target.exists():
-        raise PlanError(f"There is already a plan for {year}, and it was left alone: {target}")
+def photos_in(photos: Path) -> list[Path]:
     files = sorted(p for p in photos.rglob("*")
                    if p.suffix.lower() in (".jpg", ".jpeg") and not p.name.startswith("."))
     if not files:
         raise PlanError(f"No photos were found in {photos}")
+    return files
+
+
+def draft(year: int, photos: Path, output: Path) -> tuple[Path, list[str], list[str]]:
+    target = folder(year) / "plan.json"
+    if target.exists():
+        raise PlanError(f"There is already a plan for {year}, and it was left alone: {target}")
+    files = photos_in(photos)
     random.Random(year).shuffle(files)
     shows, used, unknown = events(year), [], []
     dealt: list[list[dict[str, Any]]] = [[], [], []]
