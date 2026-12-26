@@ -14,7 +14,7 @@ from postroll.ai.collaborator_metric import load as measured_accounts
 from postroll.caption_blocks import MAX_TAGS_PER_POST, is_real_handle
 from postroll.data_root import data_root
 
-from .plan import MENTION, Post, Reel, Year, do_not_show, events, is_known, known_handles, names_held, read_json, shows_behind, squash
+from .plan import MENTION, PlanError, Post, Reel, Year, by_date, do_not_show, events, has_date, is_known, known_handles, names_held, read_json, shows_behind, squash
 from .slides import FEWEST_COVER_PHOTOS
 
 SHAPE, SHAPE_SLACK = 1.5, 0.01
@@ -39,6 +39,23 @@ def caption(post: Post) -> str:
 
 def reel_caption(reel: Reel) -> str:
     return f"{reel.caption}\n\n{' '.join(reel.hashtags)}"
+
+
+def credits(year: Year) -> str:
+    undated = [f"Post {post.number} slide {s.number} has no date in {year.year}"
+               for post in year.posts for s in post.photos if not has_date(s, year.year)]
+    if undated:
+        raise PlanError("\n".join(undated))
+    named: set[str] = set()
+
+    def once(found: re.Match[str]) -> str:
+        account = found[1].rstrip(".").lower()
+        again = account in named
+        named.add(account)
+        return found[1] if again else found[0]
+
+    lines = [MENTION.sub(once, s.show or s.title) for s in by_date(year)]
+    return "\n".join([f"My {year.year} favorites", "", *lines])
 
 
 def account_records() -> dict[str, dict]:
@@ -118,7 +135,7 @@ def problems(year: Year, *, alt_text: bool = True) -> list[str]:
             if s.photo in seen:
                 found.append(f"{where}: {s.photo.name} is used twice, and is also {seen[s.photo]}")
             seen[s.photo] = where
-            if year.reel and not re.fullmatch(rf"{year.year}-\d\d-\d\d", s.date):
+            if year.reel and not has_date(s, year.year):
                 found.append(f"{where} has no date in {year.year}, and the reel runs in date order")
     if year.reel:
         text = reel_caption(year.reel)
@@ -126,6 +143,10 @@ def problems(year: Year, *, alt_text: bool = True) -> list[str]:
                          [text, year.reel.location, year.reel.music, *year.reel.tags, *year.reel.collaborators], known, hidden)
         if not year.reel.caption:
             found.append("The reel: has no caption")
+        if year.reel.track and not year.reel.track.is_file():
+            found.append(f"The reel: the track {year.reel.track.name} is not there: {year.reel.track}")
+        if year.reel.track and not year.reel.music:
+            found.append("The reel: has a track and does not say what the music is")
     return found
 
 
@@ -145,7 +166,9 @@ def sheet(year: Year) -> str:
                    f"COLLABORATORS:\n{', '.join(post.collaborators)}\n\nALT TEXT:\n{alt}\n")
     if year.reel:
         reel = year.reel
-        music = f"\n\nMUSIC (add it in Instagram):\n{reel.music}" if reel.music else ""
+        where = (f"already on {year.music_name}. If Instagram mutes it, post {year.silent_name} and add this there"
+                 if reel.track else "add it in Instagram")
+        music = f"\n\nMUSIC ({where}):\n{reel.music}" if reel.music else ""
         out.append(f"=== DAY {reel.number}, REEL (folder Post {reel.number}) ===\n{reel_caption(reel)}\n\n"
                    f"TAG LIST:\n{', '.join(reel.tags)}\n\nLOCATION:\n{reel.location}\n\n"
                    f"COLLABORATORS:\n{', '.join(reel.collaborators)}{music}\n")

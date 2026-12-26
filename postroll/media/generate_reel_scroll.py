@@ -235,12 +235,23 @@ def ease_in_out(t: float) -> float:
     return trapezoid_ease(t, EASE_RAMP)
 
 
+def row_pattern(count: int, *, solo_rows: bool = True) -> list[int]:
+    sizes = ROW_SIZES if solo_rows else [size for size in ROW_SIZES if size > 1]
+    pattern: list[int] = []
+    while sum(pattern) < count:
+        pattern.append(min(sizes[len(pattern) % len(sizes)], count - sum(pattern)))
+    if not solo_rows and len(pattern) > 1 and pattern[-1] == 1:
+        pattern[-2:] = [2, 2] if pattern[-2] == 3 else [3]
+    return pattern
+
+
 def build_collage_strip(
     photo_paths: list[str],
     seed: int,
     crop_offsets: list[tuple[float, float, float]] | None = None,
     return_layout: bool = False,
     logo_path: str | None = DEFAULT_LOGO,
+    solo_rows: bool = True,
 ):
     """Build a tall collage strip from photos arranged in masonry rows.
 
@@ -252,6 +263,7 @@ def build_collage_strip(
     logo_path: the colophon baked into the cream right under the last print.
                None draws no mark. Defaults to the brand dark wordmark so the
                editor preview and the video render show the same thing.
+    solo_rows: False puts at least two photos in every row.
     """
     if seed is None:
         # Refused rather than defaulted (#1062, L339). `random.Random(None)`
@@ -268,18 +280,7 @@ def build_collage_strip(
             "produce the same reel")
     rng = random.Random(seed)
     photos = [Image.open(p) for p in photo_paths]
-    n = len(photos)
-
-    # Generate row pattern
-    pattern = []
-    remaining = n
-    idx = 0
-    while remaining > 0:
-        size = ROW_SIZES[idx % len(ROW_SIZES)]
-        size = min(size, remaining)
-        pattern.append(size)
-        remaining -= size
-        idx += 1
+    pattern = row_pattern(len(photos), solo_rows=solo_rows)
 
     avail_w = CANVAS_W - 2 * SIDE_MARGIN
 
@@ -825,6 +826,7 @@ def generate_reel_scroll(
     pieces: list[dict] | None = None,  # OCR program pieces — for piece-match auto-fetch
     crop_offsets: list[tuple[float, float, float]] | None = None,
     on_warning=None,  # called with a sentence when the reel had to settle for less
+    solo_rows: bool = True,
 ) -> str:
     """Generate a photo scroll reel with masonry collage layout.
 
@@ -839,6 +841,7 @@ def generate_reel_scroll(
                 settle for something other than what was asked for, so the
                 caller can put it in the run's warnings rather than the reel
                 degrading in silence (#450).
+    solo_rows: False puts at least two photos in every row.
     """
     audio_path = resolve_reel_audio(
         audio_path=audio_path, pieces=pieces,
@@ -862,6 +865,7 @@ def generate_reel_scroll(
     print(f"Building collage strip from {n} photos...")
     strip = build_collage_strip(
         photo_paths, seed=seed, crop_offsets=crop_offsets, logo_path=logo_path,
+        solo_rows=solo_rows,
     )
     strip_h = strip.height
     print(f"Strip size: {CANVAS_W}x{strip_h}")

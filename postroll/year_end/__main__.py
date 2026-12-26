@@ -16,7 +16,9 @@ def parser() -> argparse.ArgumentParser:
             ("crops", "write the page where the word slides are cropped, or keep what it saved"),
             ("check", "list every rule the plan breaks"),
             ("collaborators", "rank each post's tagged accounts"),
-            ("reel", "make the reel of every photo"),
+            ("credits", "draft the reel's caption, every show in date order"),
+            ("reel", "make the reel of every photo, with its music when the plan has a track"),
+            ("music", "put the plan's track on the reel already made"),
             ("preview", "draw everything and write the page to approve it on"),
             ("finish", "write the finished posts and captions")):
         command = commands.add_parser(name, help=help_text)
@@ -27,6 +29,11 @@ def parser() -> argparse.ArgumentParser:
         if name == "crops":
             command.add_argument("--use", type=Path, help="the file the crop page saved")
     return top
+
+
+def tell_music(year: plan.Year) -> None:
+    start = reel.add_music(year)
+    print(f"{reel.with_music(year)}\nThe music starts {start:.1f} seconds into the track")
 
 
 def run(args: argparse.Namespace) -> int:
@@ -65,6 +72,14 @@ def run(args: argparse.Namespace) -> int:
                 print(f"  {c.handle}: {score}, {', '.join(notes)}, slides {', '.join(map(str, c.slides))}")
     elif args.command == "reel":
         print(reel.render(year))
+        if year.reel.track:
+            tell_music(year)
+    elif args.command == "music":
+        tell_music(year)
+    elif args.command == "credits":
+        text = captions.credits(year)
+        print(f"{text}\n\n{len(text):,} characters and {len(captions.mentions(text))} mentions before any hashtags. "
+              f"Instagram takes {captions.CHARACTERS:,} and {captions.MENTIONS}.")
     elif args.command == "preview":
         print(deliver.preview(year))
     else:
