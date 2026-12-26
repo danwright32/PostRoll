@@ -45,9 +45,11 @@ def reel_caption(reel: Reel) -> str:
 def credits(year: Year) -> tuple[str, list[str]]:
     undated = [f"Post {post.number} slide {s.number} has no date in {year.year}"
                for post in year.posts for s in post.photos if not has_date(s, year.year)]
-    if undated:
-        raise PlanError("\n".join(undated))
-    lines = [BESIDE_A_NAME.sub("", s.show or s.title) for s in by_date(year)]
+    unwritten = [f"Post {post.number} slide {s.number} has no caption line"
+                 for post in year.posts for s in post.photos if not s.show]
+    if undated or unwritten:
+        raise PlanError("\n".join([*undated, *unwritten]))
+    lines = [BESIDE_A_NAME.sub("", s.show) for s in by_date(year)]
     unnamed = list(dict.fromkeys(mentions("\n".join(lines))))
     return "\n".join([f"My {year.year} favorites", "", *(MENTION.sub(r"\1", line) for line in lines)]), unnamed
 

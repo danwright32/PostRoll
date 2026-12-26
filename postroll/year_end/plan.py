@@ -172,11 +172,14 @@ def _read(raw: dict[str, Any]) -> Year:
         posts.append(Post(n, p["opening"], p["hashtags"], p["location"],
                           [handle(c) for c in p["collaborators"]], slides))
     reel = raw.get("reel")
+    start = (reel or {}).get("trackStart")
+    if start is not None and type(start) not in (int, float):
+        raise PlanError(f"The reel's trackStart is {start!r}, and it has to be a number of seconds, such as 45.5")
     return Year(
         raw["year"], Path(raw["output"]), posts,
         Reel(len(posts) + 1, reel["caption"], reel["hashtags"], reel["location"],
              [handle(c) for c in reel["collaborators"]], [handle(t) for t in reel["tags"]], reel.get("music", ""), reel.get("seconds", 20),
-             folder(raw["year"]) / Path(reel["track"]).expanduser() if reel.get("track") else None, reel.get("trackStart"))
+             folder(raw["year"]) / Path(reel["track"]).expanduser() if reel.get("track") else None, start)
         if reel else None,
         {handle(k): v for k, v in raw["handleSources"].items() if v})
 

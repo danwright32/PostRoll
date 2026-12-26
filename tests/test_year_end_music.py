@@ -102,6 +102,25 @@ def test_music_cut_off_mid_track_fades_and_music_that_ends_is_left_to_ring(with_
 
 
 @needs_ffmpeg
+def test_a_track_cut_short_is_judged_by_the_sound_in_it(with_track, capsys, monkeypatch):
+    real = music.probe_duration
+    monkeypatch.setattr(music, "probe_duration", lambda path: 60 if str(path).endswith(".wav") else real(path))
+    with_track(lambda d: d["reel"].update(trackStart=9))
+    assert main(["reel", "--year", "2031"]) == 1
+    assert "runs out" in capsys.readouterr().err
+
+
+@needs_ffmpeg
+def test_the_latest_start_it_offers_is_one_it_takes(with_track, capsys):
+    pulses(with_track.home / "2031" / "song.wav", 9.96, 9.96)
+    with_track(lambda d: d["reel"].update(trackStart=9))
+    main(["reel", "--year", "2031"])
+    latest = float(re.search(r"can be ([\d.]+) at the latest", capsys.readouterr().err)[1])
+    with_track(lambda d: d["reel"].update(trackStart=latest))
+    assert main(["music", "--year", "2031"]) == 0
+
+
+@needs_ffmpeg
 def test_new_music_needs_no_new_picture_and_old_music_is_not_delivered(with_track, capsys, monkeypatch):
     main(["reel", "--year", "2031"])
     with_track(lambda d: d["reel"].update(trackStart=1))
@@ -169,6 +188,24 @@ def test_the_credits_are_one_list_in_the_order_of_the_reel(with_reel, capsys):  
     said = capsys.readouterr().out
     assert "2,200" in said
     assert "Write these by name: harborchoir" in said
+
+
+def test_the_credits_name_a_photo_with_no_caption_line(with_reel, capsys):  # noqa: F811
+    with_reel(lambda d: d["posts"][0]["slides"][3].update(show=""))
+    assert main(["credits", "--year", "2031"]) == 1
+    assert "slide 5 has no caption line" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("start", ["0:45", "12", True])
+def test_a_start_that_is_not_a_number_of_seconds_is_refused(with_reel, capsys, start):  # noqa: F811
+    with pytest.raises(plan.PlanError, match="trackStart"):
+        with_reel(lambda d: d["reel"].update(track="song.wav", trackStart=start))
+
+
+@pytest.mark.parametrize("day, counts", [
+    ("2031-02-28", True), ("2031-02-30", False), ("2031-13-01", False), ("2030-02-28", False), ("20310228", False), ("", False)])
+def test_a_photo_needs_a_real_day_of_that_year(day, counts):
+    assert plan.has_date(plan.Slide(2, "photo", date=day), 2031) is counts
 
 
 def test_an_account_mentioned_in_the_reels_caption_is_refused(with_reel):  # noqa: F811

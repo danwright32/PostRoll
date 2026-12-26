@@ -263,7 +263,6 @@ def build_collage_strip(
     logo_path: the colophon baked into the cream right under the last print.
                None draws no mark. Defaults to the brand dark wordmark so the
                editor preview and the video render show the same thing.
-    solo_rows: False puts at least two photos in every row.
     """
     if seed is None:
         # Refused rather than defaulted (#1062, L339). `random.Random(None)`
@@ -841,7 +840,6 @@ def generate_reel_scroll(
                 settle for something other than what was asked for, so the
                 caller can put it in the run's warnings rather than the reel
                 degrading in silence (#450).
-    solo_rows: False puts at least two photos in every row.
     """
     audio_path = resolve_reel_audio(
         audio_path=audio_path, pieces=pieces,

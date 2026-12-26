@@ -23,7 +23,7 @@ FADE_AFTER_THE_END, FADE_MID_TRACK = 0.3, 3.0
 def levels_of(track: Path) -> list[float]:
     heard = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(track), "-map", "0:a:0", "-ac", "1",
                             "-ar", str(RATE), "-f", "s16le", "-"], capture_output=True)
-    if heard.returncode != 0 or not heard.stdout:
+    if heard.returncode != 0 or len(heard.stdout) < 2 * RATE * STEP:
         raise PlanError(f"The music cannot be read: {track}")
     samples = array.array("h", heard.stdout[:len(heard.stdout) // 2 * 2])
     size = round(RATE * STEP)
@@ -54,14 +54,13 @@ def start_of(levels: list[float], seconds: float) -> float:
 
 
 def lay(silent: Path, track: Path, start: float | None, output: Path) -> float:
-    seconds, length = probe_duration(silent), probe_duration(track)
+    seconds = probe_duration(silent)
     if seconds is None:
         raise PlanError(f"The reel cannot be read: {silent}")
-    if length is None:
-        raise PlanError(f"The music cannot be read: {track}")
+    levels = levels_of(track)
+    length = len(levels) * STEP
     if length < seconds:
         raise PlanError(f"The music is {length:.0f} seconds and the reel is {seconds:.0f}, so choose a longer one")
-    levels = levels_of(track)
     if max(levels) <= SILENCE:
         raise PlanError(f"The music is silent all the way through: {track}")
     if start is None:
@@ -70,7 +69,7 @@ def lay(silent: Path, track: Path, start: float | None, output: Path) -> float:
         raise PlanError(f"trackStart is {start}, which is before the track begins")
     if start + seconds > length + STEP:
         raise PlanError(f"From {start:.1f} seconds in, the music runs out before the reel does: "
-                        f"trackStart can be {length - seconds:.1f} at the latest")
+                        f"trackStart can be {math.floor((length - seconds) * 10) / 10:.1f} at the latest")
     fade = FADE_AFTER_THE_END if start + seconds >= end_of(levels) - LEAD - STEP else FADE_MID_TRACK
     part = temp_sibling(output, "tmp.mp4")
     made = subprocess.run(
