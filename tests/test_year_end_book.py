@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
+import sys
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from postroll.year_end.__main__ import main
 
 PROFILE = Path("/System/Library/ColorSync/Profiles/Generic CMYK Profile.icc")
 SRGB = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+ON_A_MAC = sys.platform == "darwin"
 SIZE = (2520, 1680)
 APRIL = date(2031, 4, 1)
 
@@ -41,7 +43,9 @@ def shelf(tmp_path, monkeypatch, exposures):
 
 def shelve(tmp_path, monkeypatch, exposures):
     monkeypatch.setenv("POSTROLL_DATA_DIR", str(tmp_path / "data"))
-    monkeypatch.setattr(book, "PRESS", PROFILE)
+    stand_in = tmp_path / "stand-in.icc"
+    stand_in.touch()
+    monkeypatch.setattr(book, "PRESS", PROFILE if ON_A_MAC else stand_in)
     photos = tmp_path / "hi-res"
     shutil.copytree(exposures, photos)
     home = tmp_path / "data" / "year-end" / "2031"
@@ -223,6 +227,7 @@ def test_each_concert_in_the_posts_needs_one_photo_however_many_were_posted(shel
         (shelf.home / "plan.json").write_text(json.dumps({"posts": [{"slides": rows}]}))
         return book.problems(shelf())
     assert posted("2031-04-03") == []
+    assert posted("") == []
     only(posted("2031-06-03"), "Show 02 is in the year end posts from 2 days")
 
 
@@ -240,7 +245,7 @@ def test_a_broken_book_writes_nothing(shelf):
 @pytest.fixture(scope="module")
 def built(tmp_path_factory, exposures):
     with pytest.MonkeyPatch.context() as patch:
-        yield small(shelve(tmp_path_factory.mktemp("built"), patch, exposures), patch)
+        return small(shelve(tmp_path_factory.mktemp("built"), patch, exposures), patch)
 
 
 def few(raw):
@@ -248,11 +253,13 @@ def few(raw):
     raw["blurb"]["pages"] = 4
 
 
-def small(shelf, patch):
+def small(shelf, patch, edit=None):
+    if not ON_A_MAC:
+        pytest.skip("printing inks need the color profile macOS carries")
     patch.setattr(book, "SHORTEST", 4)
     for photo in sorted(shelf.photos.iterdir())[3:]:
         photo.unlink()
-    return book.build(shelf(few))
+    return book.build(shelf(edit or few))
 
 
 @pytest.fixture
@@ -345,14 +352,10 @@ def test_the_check_on_a_finished_file_sees_a_page_in_the_wrong_color(tmp_path):
 
 @pytest.mark.parametrize("title", ["Mass in G Major", "Sonata in g minor", "An RG k evening"])
 def test_a_letter_in_a_title_is_not_read_as_a_color(shelf, monkeypatch, title):
-    monkeypatch.setattr(book, "SHORTEST", 4)
-    for photo in sorted(shelf.photos.iterdir())[3:]:
-        photo.unlink()
-
     def named(raw):
         few(raw)
         raw["pages"][0].update(title=title)
-    assert PdfReader(book.build(shelf(named)).pages).pages[0].extract_text().startswith(title)
+    assert PdfReader(small(shelf, monkeypatch, named).pages).pages[0].extract_text().startswith(title)
 
 
 def test_the_commands_draft_check_and_build(shelf, capsys):

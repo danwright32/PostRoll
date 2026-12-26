@@ -241,12 +241,12 @@ def _missing_shows(book: Book) -> list[str]:
     for post in read_json(posts_path(book), "The year end posts")["posts"]:
         for slide in post["slides"]:
             if "show" in slide:
-                concerts.setdefault(_show_named(slide["photo"]), set()).add(slide.get("date", ""))
+                concerts.setdefault(_show_named(slide["photo"]), set()).update(filter(None, [slide.get("date")]))
     ours, skipped = Counter(squash(_show_named(p.photo)) for p in book.pages), {squash(name) for name in book.left_out}
     found = []
     for name, days in sorted(concerts.items()):
         have = ours[squash(name)]
-        if have >= len(days) or squash(name) in skipped:
+        if have >= max(1, len(days)) or squash(name) in skipped:
             continue
         found.append(f"{name} is in the year end posts{f' from {len(days)} days' if len(days) > 1 else ''} and the book has "
                      f"{have or 'no'} photo{'' if have == 1 else 's'} of it. Add one, or once Dan agrees list it in leftOut")

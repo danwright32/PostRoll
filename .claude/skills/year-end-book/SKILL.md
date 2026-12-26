@@ -34,7 +34,8 @@ An odd number of photos leaves the last page blank, as in 2026.
    the posts are too small to print. From Lightroom, into a new folder:
    - The year's favorites, at least one from every concert.
    - JPEG, sRGB, full size with no resizing. Each has to be at least 2,475 pixels wide.
-   - Landscape photos only. The tool refuses an upright or square one, so ask him for another frame.
+   - Landscape photos only, 3:2 as shot or 4:3. The tool refuses anything taller (5:4, square, upright),
+     so ask him for another frame or crop.
    - His usual file names, `Show (Venue)-12.jpg`, and the date taken left in the metadata. The captions
      and the check for a missing concert are read from these.
 
